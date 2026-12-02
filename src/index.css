@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  
+  --color-swim: #3b82f6;
+  --color-cycle: #22c55e;
+  --color-run: #ef4444;
+  --color-brick: #f97316;
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}
+
+@layer components {
+  .card-swim { @apply border-blue-100 bg-blue-50/30; }
+  .card-cycle { @apply border-green-100 bg-green-50/30; }
+  .card-run { @apply border-red-100 bg-red-50/30; }
+  .card-brick { @apply border-orange-100 bg-orange-50/30; }
+}

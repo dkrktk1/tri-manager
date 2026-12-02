@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>철인3종 매니저</title>
+    <meta name="description" content="철인 3종 경기 훈련 스케줄 및 영양 섭취 가이드 관리 앱" />
+    <meta property="og:title" content="철인3종 매니저" />
+    <meta property="og:description" content="철인 3종 경기 훈련 스케줄 및 영양 섭취 가이드 관리 앱" />
+    <script>
+      // Prevent some libraries from trying to overwrite fetch which is read-only in this environment
+      (function() {
+        const originalFetch = window.fetch;
+        try {
+          Object.defineProperty(window, 'fetch', {
+            get: function() { return originalFetch; },
+            set: function() { console.warn('Blocked attempt to overwrite window.fetch'); },
+            configurable: true
+          });
+        } catch (e) {
+          console.error('Failed to define fetch property:', e);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
