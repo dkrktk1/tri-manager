@@ -36,6 +36,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { DailyTraining, BodyMetrics, SportType } from './types';
 import { PaceCalculator } from './components/PaceCalculator';
+import { PaceConversionCards } from './components/PaceConversionCards';
 import { RocketFuelCalculator } from './components/RocketFuelCalculator';
 import { NutritionPlannerSection } from './components/NutritionPlannerSection';
 
@@ -951,7 +952,7 @@ export default function App() {
               >
                 <div className="flex items-center justify-center gap-1.5">
                   <Activity size={16} className="shrink-0" />
-                  <span>훈련가이드</span>
+                  <span>훈련 가이드</span>
                 </div>
               </button>
               <button 
@@ -984,7 +985,7 @@ export default function App() {
               >
                 <div className="flex items-center justify-center gap-1.5">
                   <Timer size={16} className="shrink-0" />
-                  <span>페이스계산기</span>
+                  <span>페이스 계산기</span>
                 </div>
               </button>
             </div>
@@ -1731,7 +1732,10 @@ export default function App() {
             )}
           </section>
         ) : activeMainTab === 'pace' ? (
-          <PaceCalculator />
+          <div className="space-y-6">
+            <PaceCalculator />
+            <PaceConversionCards />
+          </div>
         ) : null}
           </div>
         </div>
