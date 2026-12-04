@@ -37,12 +37,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { DailyTraining, BodyMetrics, SportType } from './types';
 import { PaceCalculator } from './components/PaceCalculator';
 import { RocketFuelCalculator } from './components/RocketFuelCalculator';
-import { DailyMealPlanner, ExternalMacroSync } from './components/DailyMealPlanner';
-import {
-  BodyGoalCalculator,
-  MacroTargets,
-  getSavedIntensityLabel,
-} from './components/BodyGoalCalculator';
+import { NutritionPlannerSection } from './components/NutritionPlannerSection';
 
 type TimeRecord = { h: number; m: number; s: number };
 
@@ -514,10 +509,6 @@ export default function App() {
   const [activeMainTab, setActiveMainTab] = useState<'schedule' | 'training' | 'nutrition' | 'supplements' | 'pace'>('schedule');
   const [nutritionTab, setNutritionTab] = useState<'olympic' | 'half'>('olympic');
   const [expandedNutritionSections, setExpandedNutritionSections] = useState<string[]>(['bodyGoal', 'planner']);
-  const [mealMacroSync, setMealMacroSync] = useState<ExternalMacroSync | null>(null);
-  const [activeIntensityLabel, setActiveIntensityLabel] = useState<string>(() =>
-    getSavedIntensityLabel()
-  );
 
   const toggleNutritionSection = (sectionId: 'bodyGoal' | 'planner' | 'guide') => {
     setExpandedNutritionSections((prev) =>
@@ -525,16 +516,6 @@ export default function App() {
         ? prev.filter((id) => id !== sectionId)
         : [...prev, sectionId]
     );
-  };
-
-  const handleApplyBodyGoalMacros = (macros: MacroTargets) => {
-    setActiveIntensityLabel(macros.intensityLabel);
-    setMealMacroSync((prev) => ({
-      carbs: macros.carbs,
-      protein: macros.protein,
-      fat: macros.fat,
-      version: (prev?.version ?? 0) + 1,
-    }));
   };
 
   const [courseType, setCourseType] = useState<'olympic' | 'half'>(() => {
@@ -1305,19 +1286,12 @@ export default function App() {
           </section>
         ) : activeMainTab === 'nutrition' ? (
           <div className="space-y-4">
-            {/* Body Composition Goal & Auto Calorie Calculator Accordion */}
-            <BodyGoalCalculator
-              isOpen={expandedNutritionSections.includes('bodyGoal')}
-              onToggle={() => toggleNutritionSection('bodyGoal')}
-              onApplyMacros={handleApplyBodyGoalMacros}
-            />
-
-            {/* Daily 4-Meal Macro Distribution Planner Accordion */}
-            <DailyMealPlanner
-              isOpen={expandedNutritionSections.includes('planner')}
-              onToggle={() => toggleNutritionSection('planner')}
-              externalMacroSync={mealMacroSync}
-              activeIntensityLabel={activeIntensityLabel}
+            {/* Unified Body Goal Calculator & Daily Timing Macro Planner */}
+            <NutritionPlannerSection
+              isBodyGoalOpen={expandedNutritionSections.includes('bodyGoal')}
+              onToggleBodyGoal={() => toggleNutritionSection('bodyGoal')}
+              isMealPlannerOpen={expandedNutritionSections.includes('planner')}
+              onToggleMealPlanner={() => toggleNutritionSection('planner')}
             />
 
             {/* Nutrition Guide Accordion */}

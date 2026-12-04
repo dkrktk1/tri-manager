@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Target,
   Activity,
@@ -6,182 +6,31 @@ import {
   TrendingDown,
   TrendingUp,
   AlertTriangle,
-  RefreshCw,
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  Check,
   Calendar,
+  Briefcase,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-export interface MacroTargets {
-  carbs: number;
-  protein: number;
-  fat: number;
-  kcal: number;
-  intensityLabel: string;
-}
-
-interface BodyMetricsState {
-  weight: number;
-  muscleMass: number;
-  fatMass: number;
-  bodyFatPct: number;
-}
-
-type TrainingIntensityKey = 'rest' | 'normal' | 'high';
-
-interface SavedBodyGoalState {
-  current: BodyMetricsState;
-  target: BodyMetricsState;
-  targetWeeks: number;
-  intensity: TrainingIntensityKey;
-}
+import {
+  ACTIVITY_LEVEL_OPTIONS,
+  ActivityLevelKey,
+  BodyGoalState,
+  BodyMetricsState,
+  UnifiedNutritionResult,
+  round1,
+} from '../utils/nutritionCalculator';
 
 interface BodyGoalCalculatorProps {
   isOpen?: boolean;
   onToggle?: () => void;
-  onApplyMacros: (macros: MacroTargets) => void;
-}
-
-const STORAGE_KEY = 'triathlon_body_goal_v1';
-
-const INTENSITY_OPTIONS: {
-  key: TrainingIntensityKey;
-  label: string;
-  multiplier: number;
-  badge: string;
-}[] = [
-  { key: 'rest', label: '휴식일', multiplier: 1.45, badge: '×1.45' },
-  { key: 'normal', label: '일반 훈련일', multiplier: 1.72, badge: '×1.72' },
-  { key: 'high', label: '고강도 훈련일', multiplier: 1.9, badge: '×1.90' },
-];
-
-function getIntensityLabel(key: TrainingIntensityKey): string {
-  const opt =
-    INTENSITY_OPTIONS.find((item) => item.key === key) || INTENSITY_OPTIONS[1];
-  return `${opt.label} (${opt.badge})`;
-}
-
-export function getSavedIntensityLabel(): string {
-  return getIntensityLabel(loadSavedState().intensity);
-}
-
-const DEFAULT_STATE: SavedBodyGoalState = {
-  current: {
-    weight: 71.6,
-    muscleMass: 33.6,
-    fatMass: 12.1,
-    bodyFatPct: 16.9,
-  },
-  target: {
-    weight: 70.5,
-    muscleMass: 34.8,
-    fatMass: 8.1,
-    bodyFatPct: 11.5,
-  },
-  targetWeeks: 12,
-  intensity: 'normal',
-};
-
-const round1 = (val: number) => Math.round(val * 10) / 10;
-
-function isValidMetrics(obj: unknown): obj is BodyMetricsState {
-  if (!obj || typeof obj !== 'object') return false;
-  const m = obj as Record<string, unknown>;
-  return (
-    typeof m.weight === 'number' &&
-    Number.isFinite(m.weight) &&
-    typeof m.muscleMass === 'number' &&
-    Number.isFinite(m.muscleMass) &&
-    typeof m.fatMass === 'number' &&
-    Number.isFinite(m.fatMass) &&
-    typeof m.bodyFatPct === 'number' &&
-    Number.isFinite(m.bodyFatPct)
-  );
-}
-
-function loadSavedState(): SavedBodyGoalState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_STATE;
-
-    const current = isValidMetrics(parsed.current)
-      ? parsed.current
-      : DEFAULT_STATE.current;
-    const target = isValidMetrics(parsed.target)
-      ? parsed.target
-      : DEFAULT_STATE.target;
-    const targetWeeks =
-      typeof parsed.targetWeeks === 'number' && Number.isFinite(parsed.targetWeeks)
-        ? Math.min(52, Math.max(4, Math.round(parsed.targetWeeks)))
-        : DEFAULT_STATE.targetWeeks;
-    const intensity: TrainingIntensityKey =
-      parsed.intensity === 'rest' ||
-      parsed.intensity === 'normal' ||
-      parsed.intensity === 'high'
-        ? parsed.intensity
-        : DEFAULT_STATE.intensity;
-
-    return { current, target, targetWeeks, intensity };
-  } catch {
-    return DEFAULT_STATE;
-  }
-}
-
-export function calculateBodyGoalNutrition(state: SavedBodyGoalState) {
-  const { current, target, targetWeeks, intensity } = state;
-  const intensityObj =
-    INTENSITY_OPTIONS.find((opt) => opt.key === intensity) ||
-    INTENSITY_OPTIONS[1];
-
-  // 1. Current Lean Body Mass
-  const currentLBM = Math.max(0, current.weight - current.fatMass);
-
-  // 2. Katch-McArdle BMR
-  const bmr = 370 + 21.6 * currentLBM;
-
-  // 3. TDEE
-  const tdee = bmr * intensityObj.multiplier;
-
-  // 4. Raw daily calorie delta
-  const safeWeeks = Math.max(1, targetWeeks);
-  const rawDelta =
-    ((target.fatMass - current.fatMass) * 7700 +
-      (target.muscleMass - current.muscleMass) * 2500) /
-    (safeWeeks * 7);
-
-  // 5. Safety guardrails: clamp between -600 and +400 kcal/day
-  const clampedDelta = Math.min(400, Math.max(-600, rawDelta));
-  const isClamped = rawDelta < -600 || rawDelta > 400;
-  const recommendedKcal = Math.round(Math.max(bmr, tdee + clampedDelta));
-
-  // 6. Recommended macros
-  const protein = Math.round(current.weight * (clampedDelta < -300 ? 2.1 : 2.0));
-  const fat = Math.max(
-    Math.round(current.weight * 0.7),
-    Math.round((recommendedKcal * 0.22) / 9)
-  );
-  const carbs = Math.max(
-    0,
-    Math.round((recommendedKcal - protein * 4 - fat * 9) / 4)
-  );
-
-  return {
-    currentLBM,
-    bmr: Math.round(bmr),
-    tdee: Math.round(tdee),
-    rawDelta: Math.round(rawDelta),
-    clampedDelta: Math.round(clampedDelta),
-    isClamped,
-    recommendedKcal,
-    protein,
-    fat,
-    carbs,
-  };
+  goalState: BodyGoalState;
+  nutrition: UnifiedNutritionResult;
+  activePresetLabel: string;
+  activeEee: number;
+  onChangeGoalState: (nextState: BodyGoalState) => void;
+  onResetGoalState: () => void;
 }
 
 interface DecimalInputProps {
@@ -189,7 +38,6 @@ interface DecimalInputProps {
   onChange: (nextVal: number) => void;
   min?: number;
   max?: number;
-  step?: number;
   unit: string;
   ariaLabel: string;
   accent?: 'slate' | 'indigo';
@@ -231,7 +79,6 @@ const DecimalInput: React.FC<DecimalInputProps> = ({
           e.currentTarget.select();
         }}
         onChange={(e) => {
-          // Allow digits and at most one decimal point, max 1 decimal digit
           const raw = e.target.value.replace(/[^0-9.]/g, '');
           const parts = raw.split('.');
           const normalized =
@@ -271,38 +118,13 @@ const DecimalInput: React.FC<DecimalInputProps> = ({
 export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
   isOpen = true,
   onToggle,
-  onApplyMacros,
+  goalState,
+  nutrition,
+  activePresetLabel,
+  activeEee,
+  onChangeGoalState,
+  onResetGoalState,
 }) => {
-  const [goalState, setGoalState] = useState<SavedBodyGoalState>(() =>
-    loadSavedState()
-  );
-  const [justApplied, setJustApplied] = useState(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(goalState));
-    } catch {
-      // Ignore storage quota / privacy errors
-    }
-  }, [goalState]);
-
-  const calc = useMemo(
-    () => calculateBodyGoalNutrition(goalState),
-    [goalState]
-  );
-
-  const commitStateAndSync = (nextState: SavedBodyGoalState) => {
-    setGoalState(nextState);
-    const nextCalc = calculateBodyGoalNutrition(nextState);
-    onApplyMacros({
-      carbs: nextCalc.carbs,
-      protein: nextCalc.protein,
-      fat: nextCalc.fat,
-      kcal: nextCalc.recommendedKcal,
-      intensityLabel: getIntensityLabel(nextState.intensity),
-    });
-  };
-
   // Auto-sync weight / bodyFatPct / fatMass within either Current or Target
   const handleMetricChange = (
     group: 'current' | 'target',
@@ -331,7 +153,7 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
       nextMetrics.muscleMass = Math.max(0, Math.min(150, round1(rawVal)));
     }
 
-    commitStateAndSync({
+    onChangeGoalState({
       ...goalState,
       [group]: nextMetrics,
     });
@@ -339,33 +161,17 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
 
   const handleWeeksChange = (nextWeeks: number) => {
     const clamped = Math.min(52, Math.max(4, Math.round(nextWeeks)));
-    commitStateAndSync({
+    onChangeGoalState({
       ...goalState,
       targetWeeks: clamped,
     });
   };
 
-  const handleIntensityChange = (nextIntensity: TrainingIntensityKey) => {
-    commitStateAndSync({
+  const handleActivityChange = (nextActivity: ActivityLevelKey) => {
+    onChangeGoalState({
       ...goalState,
-      intensity: nextIntensity,
+      activityLevel: nextActivity,
     });
-  };
-
-  const handleReapply = () => {
-    onApplyMacros({
-      carbs: calc.carbs,
-      protein: calc.protein,
-      fat: calc.fat,
-      kcal: calc.recommendedKcal,
-      intensityLabel: getIntensityLabel(goalState.intensity),
-    });
-    setJustApplied(true);
-    window.setTimeout(() => setJustApplied(false), 1600);
-  };
-
-  const handleReset = () => {
-    commitStateAndSync(DEFAULT_STATE);
   };
 
   const currentLBM = Math.max(
@@ -407,8 +213,11 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
           <h2 className="text-sm font-bold text-slate-800">
             체성분 목표 & 자동 칼로리 계산기
           </h2>
-          <span className="text-[11px] font-mono font-bold text-orange-600 bg-orange-50 border border-orange-100 px-2 py-0.5 rounded-lg whitespace-nowrap">
-            권장 {calc.recommendedKcal.toLocaleString()} kcal
+          <span className="text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-100 px-2 py-0.5 rounded-lg whitespace-nowrap">
+            {activePresetLabel} · 권장{' '}
+            <span className="font-mono">
+              {nutrition.finalKcal.toLocaleString()} kcal
+            </span>
           </span>
         </div>
         {isOpen ? (
@@ -469,7 +278,7 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                         {isCurrentMuscleWarn && (
                           <span
                             title={`골격근량이 제지방량의 60%(${currentMaxMuscle}kg)를 초과합니다.`}
-                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded cursor-help"
+                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 rounded cursor-help"
                           >
                             <AlertTriangle size={10} />
                             60% 초과
@@ -526,9 +335,13 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
 
                   {isCurrentMuscleWarn && (
                     <p className="text-[11px] text-orange-700 bg-orange-50/90 border border-orange-200/80 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 break-keep">
-                      <AlertTriangle size={13} className="shrink-0 text-orange-500" />
+                      <AlertTriangle
+                        size={13}
+                        className="shrink-0 text-orange-500"
+                      />
                       <span>
-                        현재 골격근량이 제지방량의 60%({currentMaxMuscle}kg)를 초과하는 비현실적인 수치입니다.
+                        현재 골격근량이 제지방량의 60%({currentMaxMuscle}kg)를
+                        초과하는 비현실적인 수치입니다.
                       </span>
                     </p>
                   )}
@@ -577,7 +390,7 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                         {isTargetMuscleWarn ? (
                           <span
                             title={`골격근량이 목표 제지방량의 60%(${targetMaxMuscle}kg)를 초과합니다.`}
-                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded cursor-help"
+                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 rounded cursor-help"
                           >
                             <AlertTriangle size={10} />
                             60% 초과
@@ -648,16 +461,20 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
 
                   {isTargetMuscleWarn && (
                     <p className="text-[11px] text-orange-700 bg-orange-50/90 border border-orange-200/80 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 break-keep">
-                      <AlertTriangle size={13} className="shrink-0 text-orange-500" />
+                      <AlertTriangle
+                        size={13}
+                        className="shrink-0 text-orange-500"
+                      />
                       <span>
-                        목표 골격근량이 제지방량의 60%({targetMaxMuscle}kg)를 초과하는 비현실적인 수치입니다.
+                        목표 골격근량이 제지방량의 60%({targetMaxMuscle}kg)를
+                        초과하는 비현실적인 수치입니다.
                       </span>
                     </p>
                   )}
                 </div>
               </div>
 
-              {/* Target Weeks & Today's Training Intensity */}
+              {/* Target Weeks & Daily Non-Exercise Activity Level (NEAT) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Target Period */}
                 <div className="bg-slate-50/80 rounded-xl p-3.5 border border-slate-100 space-y-2">
@@ -707,45 +524,45 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                   </div>
                 </div>
 
-                {/* Today's Training Intensity */}
+                {/* Daily Non-Exercise Activity Level (NEAT) */}
                 <div className="bg-slate-50/80 rounded-xl p-3.5 border border-slate-100 space-y-2 flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Activity size={14} className="text-orange-500" />
-                      오늘의 훈련 강도
+                      <Briefcase size={14} className="text-orange-500" />
+                      일상 활동 수준 (비운동 대사)
                     </span>
                     <button
                       type="button"
-                      onClick={handleReset}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-orange-600 flex items-center gap-1 transition-colors"
+                      onClick={onResetGoalState}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-orange-600 flex items-center gap-1 transition-colors shrink-0"
                     >
                       <RotateCcw size={11} />
                       기본값
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {INTENSITY_OPTIONS.map((opt) => {
-                      const isActive = goalState.intensity === opt.key;
+                  <div className="grid grid-cols-2 gap-2">
+                    {ACTIVITY_LEVEL_OPTIONS.map((opt) => {
+                      const isActive = goalState.activityLevel === opt.key;
                       return (
                         <button
                           key={opt.key}
                           type="button"
-                          onClick={() => handleIntensityChange(opt.key)}
-                          className={`py-2 px-1.5 rounded-xl border text-center transition-all ${
+                          onClick={() => handleActivityChange(opt.key)}
+                          className={`py-2 px-2.5 rounded-xl border text-center transition-all ${
                             isActive
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50/40'
                           }`}
                         >
-                          <div className="text-[11px] font-bold leading-tight break-keep">
-                            {opt.label}
-                          </div>
-                          <div
-                            className={`text-[10px] font-mono font-semibold mt-0.5 ${
-                              isActive ? 'text-indigo-100' : 'text-slate-400'
-                            }`}
-                          >
-                            {opt.badge}
+                          <div className="text-xs font-bold leading-tight">
+                            {opt.label}{' '}
+                            <span
+                              className={`font-mono ${
+                                isActive ? 'text-indigo-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {opt.badge}
+                            </span>
                           </div>
                         </button>
                       );
@@ -755,7 +572,7 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
               </div>
 
               {/* Safety Guardrail Warning Badge */}
-              {calc.isClamped && (
+              {nutrition.isClamped && (
                 <div className="bg-orange-50 border border-orange-200/80 rounded-xl px-3.5 py-2.5 flex items-start gap-2 text-xs text-orange-800">
                   <AlertTriangle
                     size={15}
@@ -766,17 +583,18 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                       목표 기간이 다소 짧습니다. 안전한 범위로 자동 보정되었습니다.
                     </span>{' '}
                     <span className="text-[11px] text-orange-700 font-mono">
-                      (계산값 {calc.rawDelta > 0 ? '+' : ''}
-                      {calc.rawDelta} → 적용 {calc.clampedDelta > 0 ? '+' : ''}
-                      {calc.clampedDelta} kcal/일)
+                      (계산값 {nutrition.rawDelta > 0 ? '+' : ''}
+                      {nutrition.rawDelta} → 적용{' '}
+                      {nutrition.clampedDelta > 0 ? '+' : ''}
+                      {nutrition.clampedDelta} kcal/일)
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* Bottom Summary Badges & Reapply Action */}
+              {/* Bottom Summary Badges (BMR | NEAT | TDEE | Daily Delta) */}
               <div className="bg-gradient-to-br from-slate-50 via-indigo-50/30 to-orange-50/20 rounded-xl p-3.5 border border-slate-100 space-y-3">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   {/* BMR Badge */}
                   <div className="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
                     <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
@@ -784,7 +602,21 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                       <span className="truncate">추정 기초대사량(BMR)</span>
                     </div>
                     <div className="text-xs sm:text-sm font-black font-mono text-slate-800 mt-1">
-                      {calc.bmr.toLocaleString()}{' '}
+                      {nutrition.bmr.toLocaleString()}{' '}
+                      <span className="text-[10px] font-bold text-slate-400">
+                        kcal
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* NEAT Badge */}
+                  <div className="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
+                    <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                      <Briefcase size={11} className="text-slate-500 shrink-0" />
+                      <span className="truncate">일상 대사(NEAT)</span>
+                    </div>
+                    <div className="text-xs sm:text-sm font-black font-mono text-slate-800 mt-1">
+                      {nutrition.neat.toLocaleString()}{' '}
                       <span className="text-[10px] font-bold text-slate-400">
                         kcal
                       </span>
@@ -792,23 +624,26 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                   </div>
 
                   {/* TDEE Badge */}
-                  <div className="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
-                    <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                  <div className="bg-white rounded-xl p-2.5 border border-indigo-100 shadow-2xs">
+                    <div className="text-[10px] font-bold text-indigo-500 flex items-center gap-1">
                       <Activity size={11} className="text-indigo-500 shrink-0" />
                       <span className="truncate">일일 소비열량(TDEE)</span>
                     </div>
                     <div className="text-xs sm:text-sm font-black font-mono text-indigo-700 mt-1">
-                      {calc.tdee.toLocaleString()}{' '}
+                      {nutrition.tdee.toLocaleString()}{' '}
                       <span className="text-[10px] font-bold text-indigo-400">
                         kcal
                       </span>
+                    </div>
+                    <div className="text-[9px] font-mono text-slate-400 mt-0.5 truncate">
+                      NEAT + EEE {activeEee.toLocaleString()}
                     </div>
                   </div>
 
                   {/* Calorie Delta Badge */}
                   <div className="bg-white rounded-xl p-2.5 border border-slate-100 shadow-2xs">
                     <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                      {calc.clampedDelta <= 0 ? (
+                      {nutrition.clampedDelta <= 0 ? (
                         <TrendingDown
                           size={11}
                           className="text-orange-500 shrink-0"
@@ -823,15 +658,15 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                     </div>
                     <div
                       className={`text-xs sm:text-sm font-black font-mono mt-1 ${
-                        calc.clampedDelta < 0
+                        nutrition.clampedDelta < 0
                           ? 'text-orange-600'
-                          : calc.clampedDelta > 0
+                          : nutrition.clampedDelta > 0
                           ? 'text-emerald-600'
                           : 'text-slate-700'
                       }`}
                     >
-                      {calc.clampedDelta > 0 ? '+' : ''}
-                      {calc.clampedDelta}{' '}
+                      {nutrition.clampedDelta > 0 ? '+' : ''}
+                      {nutrition.clampedDelta}{' '}
                       <span className="text-[10px] font-bold opacity-70">
                         kcal/일
                       </span>
@@ -839,47 +674,28 @@ export const BodyGoalCalculator: React.FC<BodyGoalCalculatorProps> = ({
                   </div>
                 </div>
 
-                {/* Calculated Daily Macro Target Bar + Reapply Button */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 border-t border-slate-200/60">
+                {/* Calculated Daily Macro Target Summary Bar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60">
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="font-bold text-slate-600">
                       목표 권장 섭취량:
                     </span>
                     <span className="font-mono font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
-                      {calc.recommendedKcal.toLocaleString()} kcal
+                      {nutrition.finalKcal.toLocaleString()} kcal
                     </span>
                     <span className="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">
-                      탄 {calc.carbs}g
+                      탄 {nutrition.carbs}g
                     </span>
                     <span className="font-mono font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-lg">
-                      단 {calc.protein}g
+                      단 {nutrition.protein}g
                     </span>
                     <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg">
-                      지 {calc.fat}g
+                      지 {nutrition.fat}g
                     </span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleReapply}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 ${
-                      justApplied
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-                    }`}
-                  >
-                    {justApplied ? (
-                      <>
-                        <Check size={13} />
-                        4끼 배분표에 적용됨
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw size={12} />
-                        목표 기준 재적용
-                      </>
-                    )}
-                  </button>
+                  <span className="text-[10px] font-semibold text-indigo-600 whitespace-nowrap">
+                    하단 8종 스케줄 배분표와 실시간 자동 연동
+                  </span>
                 </div>
               </div>
             </div>
