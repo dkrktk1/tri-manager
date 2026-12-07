@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Waves, 
   Bike, 
@@ -31,7 +31,9 @@ import {
   Timer,
   Flame,
   Sun,
-  Moon
+  Moon,
+  Settings,
+  ArrowRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DailyTraining, BodyMetrics, SportType } from './types';
@@ -39,6 +41,8 @@ import { PaceCalculator } from './components/PaceCalculator';
 import { PaceConversionCards } from './components/PaceConversionCards';
 import { RocketFuelCalculator } from './components/RocketFuelCalculator';
 import { NutritionPlannerSection } from './components/NutritionPlannerSection';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { SchedulePresetId, getPresetById } from './utils/nutritionCalculator';
 
 type TimeRecord = { h: number; m: number; s: number };
 
@@ -205,37 +209,48 @@ const TreadmillDetailContent = () => {
   );
 };
 
-const CycleIndoorWorkout = ({ defaultFtp }: { defaultFtp: string }) => {
-  const [ftpInput, setFtpInput] = useState(defaultFtp || '200');
-  const [savedFtp, setSavedFtp] = useState(Number(defaultFtp) || 200);
+const CycleIndoorWorkout = ({
+  ftp,
+  onChangeFtp,
+}: {
+  ftp: number;
+  onChangeFtp: (nextFtp: number) => void;
+}) => {
+  const safeFtp = ftp > 0 ? ftp : 200;
+  const [ftpInput, setFtpInput] = useState(String(safeFtp));
+
+  useEffect(() => {
+    setFtpInput(String(safeFtp));
+  }, [safeFtp]);
 
   const handleSave = () => {
     const val = Number(ftpInput);
     if (!isNaN(val) && val > 0) {
-      setSavedFtp(val);
+      onChangeFtp(Math.round(val));
     }
   };
 
-  const getTargetW = (percent: number) => Math.round((savedFtp * percent) / 100);
+  const getTargetW = (percent: number) => Math.round((safeFtp * percent) / 100);
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 flex items-center justify-between gap-3">
+      <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <Zap size={14} className="text-amber-600" />
-          <span className="text-xs font-bold text-amber-900">현재 FTP:</span>
+          <Zap size={14} className="text-amber-600 shrink-0" />
+          <span className="text-xs font-bold text-amber-900 whitespace-nowrap">현재 FTP (전체 연동):</span>
         </div>
         <div className="flex items-center gap-2">
           <input 
             type="number" 
             value={ftpInput}
             onChange={(e) => setFtpInput(e.target.value)}
-            className="w-14 text-sm font-bold bg-white border border-amber-200 rounded px-2 py-1 focus:outline-none text-center"
+            className="w-16 text-sm font-bold bg-white border border-amber-200 rounded px-2 py-1 focus:outline-none focus:border-amber-500 text-center font-mono"
           />
-          <span className="text-xs text-amber-700 font-bold">W</span>
+          <span className="text-xs text-amber-700 font-bold whitespace-nowrap">W</span>
           <button 
+            type="button"
             onClick={handleSave}
-            className="text-[10px] bg-amber-600 text-white px-2.5 py-1.5 rounded font-bold hover:bg-amber-700 transition-colors"
+            className="text-[10px] bg-amber-600 text-white px-2.5 py-1.5 rounded font-bold hover:bg-amber-700 transition-colors whitespace-nowrap"
           >
             적용
           </button>
@@ -248,10 +263,10 @@ const CycleIndoorWorkout = ({ defaultFtp }: { defaultFtp: string }) => {
              웜업 (Warm-up) : 15분
           </div>
           <ul className="text-xs text-slate-600 space-y-1.5">
-             <li className="flex justify-between"><span>- 5분:</span> <span className="font-bold text-slate-700">{getTargetW(50)}W (50% FTP)</span></li>
-             <li className="flex justify-between"><span>- 5분:</span> <span className="font-bold text-slate-700">{getTargetW(70)}W (70% FTP)</span></li>
-             <li className="flex justify-between"><span>- 3분:</span> <span className="font-bold text-slate-700">{getTargetW(100)}W (100% FTP)</span></li>
-             <li className="flex justify-between"><span>- 2분:</span> <span className="font-bold text-slate-700">{getTargetW(55)}W (55% FTP)</span></li>
+             <li className="flex justify-between gap-2"><span>- 5분:</span> <span className="font-bold text-slate-700 whitespace-nowrap">{getTargetW(50)}W (50% FTP)</span></li>
+             <li className="flex justify-between gap-2"><span>- 5분:</span> <span className="font-bold text-slate-700 whitespace-nowrap">{getTargetW(70)}W (70% FTP)</span></li>
+             <li className="flex justify-between gap-2"><span>- 3분:</span> <span className="font-bold text-slate-700 whitespace-nowrap">{getTargetW(100)}W (100% FTP)</span></li>
+             <li className="flex justify-between gap-2"><span>- 2분:</span> <span className="font-bold text-slate-700 whitespace-nowrap">{getTargetW(55)}W (55% FTP)</span></li>
           </ul>
         </div>
         
@@ -260,14 +275,14 @@ const CycleIndoorWorkout = ({ defaultFtp }: { defaultFtp: string }) => {
              본운동 : 35분 (15분 x 2회, 5분 휴식)
           </div>
           <ul className="text-xs text-slate-600 space-y-1.5">
-             <li className="flex justify-between items-center text-amber-700 bg-amber-50/50 p-1.5 rounded">
+             <li className="flex justify-between items-center gap-2 text-amber-700 bg-amber-50/50 p-1.5 rounded">
                <span>인터벌:</span> 
-               <span className="font-bold">{getTargetW(90)}W (90% FTP) - 15분</span>
+               <span className="font-bold whitespace-nowrap">{getTargetW(90)}W (90% FTP) - 15분</span>
              </li>
-             <li className="flex justify-between text-slate-500 pl-1.5"><span>케이던스(RPM):</span> <span>85~95 유지</span></li>
-             <li className="flex justify-between items-center text-amber-700 bg-amber-50/50 p-1.5 rounded">
+             <li className="flex justify-between gap-2 text-slate-500 pl-1.5"><span>케이던스(RPM):</span> <span className="whitespace-nowrap">85~95 유지</span></li>
+             <li className="flex justify-between items-center gap-2 text-amber-700 bg-amber-50/50 p-1.5 rounded">
                <span>휴식 (55% FTP):</span> 
-               <span className="font-bold">{getTargetW(55)}W - 5분</span>
+               <span className="font-bold whitespace-nowrap">{getTargetW(55)}W - 5분</span>
              </li>
              <li className="font-bold text-indigo-600 text-[10px] mt-2 pt-1 border-t border-slate-50">*총 2회 반복</li>
           </ul>
@@ -286,11 +301,82 @@ const CycleIndoorWorkout = ({ defaultFtp }: { defaultFtp: string }) => {
 
 const WORKOUT_BLOCKS: WorkoutBlock[] = [
   {
+    id: 'swim-50m',
+    title: 'SWIM (50분)',
+    type: 'swim',
+    sessions: [
+      {
+        period: '새벽',
+        activity: '새벽 수영 (50분)',
+        fullDetails: [
+          '웜업 400m + 드릴(영법 교정) 400m',
+          '메인 세트 1,000~1,400m (지속주 또는 100m 인터벌)',
+          '쿨다운 200m (총 2,000~2,400m)'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'swim-2h',
+    title: 'SWIM (2시간)',
+    type: 'swim',
+    sessions: [
+      {
+        period: '토요 새벽',
+        activity: '장거리 지구력 수영 (2시간)',
+        fullDetails: [
+          '오픈워터·하프 코스 대비 장거리 지속주 및 페이스 유지',
+          '총 3,500~4,500m 볼륨 소화 · 중간 수분/전해질 보충 필수'
+        ]
+      }
+    ]
+  },
+  {
     id: 'swim-pool',
     title: 'SWIM',
     type: 'swim',
     sessions: [
       { period: '자유', activity: '수영', details: '수영장 훈련 (영법 교정, 인터벌 등)' }
+    ]
+  },
+  {
+    id: 'swim-ow',
+    title: 'OPEN WATER',
+    type: 'swim',
+    sessions: [
+      { period: '주말', activity: '오픈워터 훈련', details: '슈트 적응 및 방향 찾기(Sight-ing) 연습' }
+    ]
+  },
+  {
+    id: 'run-zone2',
+    title: 'RUN-Zone 2',
+    type: 'run',
+    sessions: [
+      {
+        period: '퇴근 후',
+        activity: 'Zone 2 러닝 (60~90분)',
+        fullDetails: [
+          '{{ZONE2_HR}} 유지',
+          '대화 가능한 편안한 호흡으로 유산소 베이스 및 지방 대사 효율 구축',
+          '70분 초과 시 중간 탄수화물·수분 보급 권장'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'run-lsd-20k',
+    title: 'RUN-LSD (20km)',
+    type: 'run',
+    sessions: [
+      {
+        period: '일요 오전',
+        activity: '일요 러닝 LSD (20km)',
+        fullDetails: [
+          '{{ZONE2_HR}} 유지',
+          '20km 장거리 지속주 · 일정한 케이던스(175~185spm) 유지',
+          '실전 대비 40~45분 간격 에너지 젤 및 수분 보급 테스트'
+        ]
+      }
     ]
   },
   {
@@ -337,18 +423,10 @@ const WORKOUT_BLOCKS: WorkoutBlock[] = [
         period: '주말/자유', 
         activity: '지구력 러닝 (LSD)', 
         fullDetails: [
-          '심박 135~150bpm (존2) 유지',
+          '{{ZONE2_HR}} 유지',
           '일정한 페이스 유지에 집중하며 90분 이상 달리기'
         ]
       }
-    ]
-  },
-  {
-    id: 'swim-ow',
-    title: 'OPEN WATER',
-    type: 'swim',
-    sessions: [
-      { period: '주말', activity: '오픈워터 훈련', details: '슈트 적응 및 방향 찾기(Sight-ing) 연습' }
     ]
   },
   {
@@ -371,7 +449,7 @@ const WORKOUT_BLOCKS: WorkoutBlock[] = [
         period: '주말/자유', 
         activity: '지구력 장거리 라이딩 (LSD)', 
         fullDetails: [
-          '심박 135~150bpm (존2) 유지',
+          '{{ZONE2_HR}} 유지',
           '일정한 페이스 유지에 집중하며 장거리, 장시간 주행'
         ]
       }
@@ -383,6 +461,22 @@ const WORKOUT_BLOCKS: WorkoutBlock[] = [
     type: 'cycle',
     sessions: [
       { period: '주말', activity: '야외 코스 라이딩', details: '실전 에어로 자세 적응 및 뉴트리션 테스트' }
+    ]
+  },
+  {
+    id: 'strength-lower',
+    title: '하체 웨이트 & 코어',
+    type: 'strength',
+    sessions: [
+      {
+        period: '퇴근 후',
+        activity: '하체 고중량 저반복 (러닝 이코노미·파워 향상)',
+        fullDetails: [
+          '바벨 스쿼트, 불가리안 스플릿 스쿼트 (주 2회, 3~5회 × 3~4세트, 충분한 세트 간 휴식)',
+          '마무리 저항성 복근: 행잉 레그레이즈, 케이블 크런치 (3~4세트)',
+          '복합 훈련 팁: 유산소와 최소 3~6시간 분리하여 폭발적 근력 간섭 최소화'
+        ]
+      }
     ]
   },
   {
@@ -420,16 +514,49 @@ const WORKOUT_BLOCKS: WorkoutBlock[] = [
 ];
 
 const DEFAULT_SCHEDULE: Record<string, {am: string[], pm: string[]}> = {
-  '월요일': { am: ['swim-pool'], pm: [] },
-  '화요일': { am: [], pm: ['run-treadmill'] },
-  '수요일': { am: ['functional'], pm: [] },
-  '목요일': { am: [], pm: ['cycle-indoor'] },
-  '금요일': { am: ['swim-pool'], pm: [] },
-  '토요일': { am: ['run-lsd'], pm: ['cycle-outdoor'] },
-  '일요일': { am: ['brick'], pm: [] }
+  '월요일': { am: [], pm: ['run-zone2'] },
+  '화요일': { am: ['swim-50m'], pm: ['strength-lower'] },
+  '수요일': { am: [], pm: ['run-zone2'] },
+  '목요일': { am: ['swim-50m'], pm: ['strength-lower'] },
+  '금요일': { am: [], pm: ['run-zone2'] },
+  '토요일': { am: ['swim-2h'], pm: [] },
+  '일요일': { am: ['run-lsd-20k'], pm: [] }
 };
 
 const DAYS_OF_WEEK = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
+
+function getMatchedPresetId(
+  day: string,
+  amIds: string[],
+  pmIds: string[]
+): SchedulePresetId {
+  const allIds = [...amIds, ...pmIds].filter((id) => id !== 'rest-day');
+  if (allIds.length === 0) return 'full-rest';
+
+  if (allIds.includes('run-lsd-20k')) return 'sun-lsd-20k';
+  if (allIds.includes('swim-2h')) return 'sat-swim-2h';
+
+  const blocks = allIds
+    .map((id) => WORKOUT_BLOCKS.find((b) => b.id === id))
+    .filter(Boolean) as WorkoutBlock[];
+
+  const hasSwim = blocks.some((b) => b.type === 'swim');
+  const hasRunOrCardio = blocks.some(
+    (b) => b.type === 'run' || b.type === 'cycle' || b.type === 'brick'
+  );
+  const hasStrength = blocks.some((b) => b.type === 'strength');
+
+  if (day === '일요일' && hasRunOrCardio && !hasSwim) return 'sun-lsd-20k';
+  if (day === '토요일' && hasSwim && !hasRunOrCardio && !hasStrength)
+    return 'sat-swim-2h';
+
+  if (hasSwim && hasRunOrCardio) return 'weekday-swim-run';
+  if (hasSwim && hasStrength) return 'weekday-swim-weight';
+  if (hasRunOrCardio && hasStrength) return 'weekday-run-weight';
+  if (hasSwim) return 'weekday-swim-only';
+  if (hasRunOrCardio) return 'weekday-run-only';
+  return 'full-rest';
+}
 
 const NUTRITION_GUIDE = {
   olympic: {
@@ -480,14 +607,72 @@ const SportIcon = ({ type, className, size }: { type: SportType; className?: str
   }
 };
 
-const getThemeColor = (type: SportType) => {
-  switch (type) {
-    case 'swim': return 'blue';
-    case 'cycle': return 'green';
-    case 'run': return 'red';
-    case 'brick': return 'orange';
-    default: return 'gray';
+const SPORT_THEME_CLASSES: Record<
+  SportType,
+  {
+    bar: string;
+    iconBox: string;
+    dot: string;
+    headerBg: string;
+    headerIcon: string;
+    selectedBtn: string;
+    selectedIcon: string;
   }
+> = {
+  swim: {
+    bar: 'bg-blue-500',
+    iconBox: 'bg-blue-50 text-blue-600',
+    dot: 'bg-blue-400',
+    headerBg: 'bg-blue-50/40',
+    headerIcon: 'text-blue-500',
+    selectedBtn: 'border-blue-500 bg-blue-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-blue-600',
+  },
+  cycle: {
+    bar: 'bg-green-500',
+    iconBox: 'bg-green-50 text-green-600',
+    dot: 'bg-green-400',
+    headerBg: 'bg-green-50/40',
+    headerIcon: 'text-green-500',
+    selectedBtn: 'border-green-500 bg-green-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-green-600',
+  },
+  run: {
+    bar: 'bg-red-500',
+    iconBox: 'bg-red-50 text-red-600',
+    dot: 'bg-red-400',
+    headerBg: 'bg-red-50/40',
+    headerIcon: 'text-red-500',
+    selectedBtn: 'border-red-500 bg-red-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-red-600',
+  },
+  brick: {
+    bar: 'bg-orange-500',
+    iconBox: 'bg-orange-50 text-orange-600',
+    dot: 'bg-orange-400',
+    headerBg: 'bg-orange-50/40',
+    headerIcon: 'text-orange-500',
+    selectedBtn: 'border-orange-500 bg-orange-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-orange-600',
+  },
+  strength: {
+    bar: 'bg-purple-500',
+    iconBox: 'bg-purple-50 text-purple-600',
+    dot: 'bg-purple-400',
+    headerBg: 'bg-purple-50/40',
+    headerIcon: 'text-purple-500',
+    selectedBtn: 'border-purple-500 bg-purple-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-purple-600',
+  },
+  rest: {
+    bar: 'bg-slate-400',
+    iconBox: 'bg-slate-100 text-slate-600',
+    dot: 'bg-slate-400',
+    headerBg: 'bg-slate-50',
+    headerIcon: 'text-slate-500',
+    selectedBtn: 'border-slate-500 bg-slate-50 scale-[1.02] shadow-sm',
+    selectedIcon: 'text-slate-600',
+  },
 };
 
 export default function App() {
@@ -500,6 +685,10 @@ export default function App() {
     }
   });
   const [isEditingMetrics, setIsEditingMetrics] = useState(false);
+  const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [pendingPresetId, setPendingPresetId] = useState<SchedulePresetId | null>(null);
+  const [pendingDiyWaterVolume, setPendingDiyWaterVolume] = useState<number | null>(null);
   const [expandedDays, setExpandedDays] = useState<string[]>(() => {
     const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
     return [days[new Date().getDay()]];
@@ -509,7 +698,7 @@ export default function App() {
   const [expandedTrainingCategories, setExpandedTrainingCategories] = useState<SportType[]>([]);
   const [activeMainTab, setActiveMainTab] = useState<'schedule' | 'training' | 'nutrition' | 'supplements' | 'pace'>('schedule');
   const [nutritionTab, setNutritionTab] = useState<'olympic' | 'half'>('olympic');
-  const [expandedNutritionSections, setExpandedNutritionSections] = useState<string[]>(['bodyGoal', 'planner']);
+  const [expandedNutritionSections, setExpandedNutritionSections] = useState<string[]>(['planner']);
 
   const toggleNutritionSection = (sectionId: 'bodyGoal' | 'planner' | 'guide') => {
     setExpandedNutritionSections((prev) =>
@@ -518,6 +707,39 @@ export default function App() {
         : [...prev, sectionId]
     );
   };
+
+  const handleConsumePendingPreset = useCallback(() => {
+    setPendingPresetId(null);
+  }, []);
+
+  const handleConsumePendingDiyWaterVolume = useCallback(() => {
+    setPendingDiyWaterVolume(null);
+  }, []);
+
+  const handleJumpToNutritionPreset = (presetId: SchedulePresetId) => {
+    setPendingPresetId(presetId);
+    setExpandedNutritionSections((prev) =>
+      prev.includes('planner') ? prev : [...prev, 'planner']
+    );
+    setActiveMainTab('nutrition');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleJumpToDiyCalculator = (waterVolumeMl: number) => {
+    setPendingDiyWaterVolume(waterVolumeMl);
+    setNutritionSubCategory('diy');
+    setActiveMainTab('supplements');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Dynamic Zone 2 HR range (70~79% of Max HR)
+  const zone2Min = Math.round(metrics.maxHr * 0.7);
+  const zone2Max = Math.round(metrics.maxHr * 0.79);
+  const formatDynamicDetail = (text: string) =>
+    text.replace(
+      '{{ZONE2_HR}}',
+      `심박 ${zone2Min}~${zone2Max}bpm (존2 · 최대심박 ${metrics.maxHr}bpm의 70~79%)`
+    );
 
   const [courseType, setCourseType] = useState<'olympic' | 'half'>(() => {
     try {
@@ -563,40 +785,8 @@ export default function App() {
 
   const [weeklySchedule, setWeeklySchedule] = useState<Record<string, {am: string[], pm: string[]}>>(() => {
     try {
-      const saved = localStorage.getItem('tri-weekly-schedule-v4');
+      const saved = localStorage.getItem('tri-weekly-schedule-v5');
       if (saved) return JSON.parse(saved);
-
-      // Migration from old version if needed
-      const oldV3Saved = localStorage.getItem('tri-weekly-schedule-v3');
-      if (oldV3Saved) {
-        const parsed = JSON.parse(oldV3Saved);
-        const migrated: Record<string, {am: string[], pm: string[]}> = {};
-        for (const [key, val] of Object.entries(parsed)) {
-          migrated[key] = {
-            am: (val as string[]).filter(id => id.includes('swim') || id === 'functional'),
-            pm: (val as string[]).filter(id => !id.includes('swim') && id !== 'functional')
-          };
-        }
-        return migrated;
-      }
-      const oldSaved = localStorage.getItem('tri-weekly-schedule');
-      if (oldSaved) {
-        const parsed = JSON.parse(oldSaved);
-        const migrated: Record<string, {am: string[], pm: string[]}> = {};
-        for (const [key, val] of Object.entries(parsed)) {
-          let newVal = val as string;
-          if (newVal === 'swim-recovery' || newVal === 'swim-rest' || newVal === 'swim-strength') newVal = 'swim-pool';
-          if (newVal === 'run-interval') newVal = 'run-treadmill';
-          if (newVal === 'run-zone2') newVal = 'run-lsd';
-          if (newVal === 'cycle-sweetspot') newVal = 'cycle-indoor';
-          if (newVal === 'brick-transition') newVal = 'brick';
-          migrated[key] = {
-            am: (newVal === 'swim-pool' || newVal === 'functional') ? [newVal] : [],
-            pm: (newVal !== 'swim-pool' && newVal !== 'functional' && newVal !== 'rest-day') ? [newVal] : []
-          };
-        }
-        return migrated;
-      }
     } catch {
       return DEFAULT_SCHEDULE;
     }
@@ -606,7 +796,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('tri-weekly-schedule-v4', JSON.stringify(weeklySchedule));
+      localStorage.setItem('tri-weekly-schedule-v5', JSON.stringify(weeklySchedule));
     } catch {
       // Ignore storage quota / privacy errors
     }
@@ -701,19 +891,19 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans pb-12">
+    <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans pb-24 md:pb-12">
       {/* Header */}
       <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-xl shadow-md shadow-indigo-100">
-                <Medal size={24} />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+          <div className="flex justify-between items-center gap-2">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="p-2 sm:p-2.5 bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-xl shadow-md shadow-indigo-100 shrink-0">
+                <Medal size={22} />
               </div>
-              <div>
-                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-                  철인3종 매니저
-                  <span className="hidden sm:inline-block text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-200 px-2.5 py-0.5 rounded-full font-bold">
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+                  <span className="whitespace-nowrap">철인3종 매니저</span>
+                  <span className="hidden sm:inline-block text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-200 px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap">
                     Triathlon Performance Dashboard
                   </span>
                 </h1>
@@ -721,32 +911,69 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Summary Bar on Desktop */}
-            <div className="hidden md:flex items-center gap-4 text-xs">
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-                <Target size={15} className="text-indigo-600" />
-                <span className="text-slate-500 font-medium">목표:</span>
-                <span className="font-extrabold text-indigo-700 font-mono text-sm">{formatTime(getTotalSeconds())}</span>
-                <span className="text-[10px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-bold">{courseType === 'olympic' ? '올림픽 코스' : '하프 코스'}</span>
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* Quick Summary Bar on Desktop */}
+              <div className="hidden md:flex items-center gap-3 text-xs">
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl whitespace-nowrap">
+                  <Target size={15} className="text-indigo-600 shrink-0" />
+                  <span className="text-slate-500 font-medium">목표:</span>
+                  <span className="font-extrabold text-indigo-700 font-mono text-sm">{formatTime(getTotalSeconds())}</span>
+                  <span className="text-[10px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-bold">{courseType === 'olympic' ? '올림픽 코스' : '하프 코스'}</span>
+                </div>
+                <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl font-mono text-xs whitespace-nowrap">
+                  <div className="flex items-center gap-1"><Wind size={13} className="text-cyan-600"/> <span className="font-bold">{metrics.vo2Max}</span><span className="text-[10px] text-slate-400">ml/kg</span></div>
+                  <div className="w-px h-3 bg-slate-200"></div>
+                  <div className="flex items-center gap-1"><Zap size={13} className="text-amber-600"/> <span className="font-bold">{metrics.ftp}</span><span className="text-[10px] text-slate-400">W</span></div>
+                  <div className="w-px h-3 bg-slate-200"></div>
+                  <div className="flex items-center gap-1"><Heart size={13} className="text-rose-600"/> <span className="font-bold">{metrics.maxHr}</span><span className="text-[10px] text-slate-400">bpm</span></div>
+                </div>
               </div>
-              <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl font-mono text-xs">
-                <div className="flex items-center gap-1.5"><Wind size={13} className="text-cyan-600"/> <span className="font-bold">{metrics.vo2Max}</span><span className="text-[10px] text-slate-400">ml/kg</span></div>
-                <div className="w-px h-3 bg-slate-200"></div>
-                <div className="flex items-center gap-1.5"><Zap size={13} className="text-amber-600"/> <span className="font-bold">{metrics.ftp}</span><span className="text-[10px] text-slate-400">W</span></div>
-                <div className="w-px h-3 bg-slate-200"></div>
-                <div className="flex items-center gap-1.5"><Heart size={13} className="text-rose-600"/> <span className="font-bold">{metrics.maxHr}</span><span className="text-[10px] text-slate-400">bpm</span></div>
-              </div>
+
+              {/* JSON Backup & Restore Settings Button */}
+              <button
+                type="button"
+                onClick={() => setIsBackupModalOpen(true)}
+                aria-label="데이터 백업 및 복원 설정"
+                title="데이터 백업 / 복원"
+                className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition-colors flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+              >
+                <Settings size={16} className="shrink-0" />
+                <span className="hidden xl:inline">백업/복원</span>
+              </button>
             </div>
           </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
           
-          {/* Left Column / Sidebar on Desktop (4 cols) */}
-          <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
+          {/* Left Column / Sidebar on Desktop (4 cols) + Compact Collapsible Bar on Mobile */}
+          <aside className="lg:col-span-4 space-y-4 lg:space-y-6 lg:sticky lg:top-20">
+            {/* Mobile Compact 1-Line Summary Bar (visible below lg) */}
+            <div className="lg:hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-slate-700 overflow-x-auto no-scrollbar whitespace-nowrap min-w-0">
+                <span className="text-indigo-700 font-extrabold">목표 {formatTime(getTotalSeconds())}</span>
+                <span className="text-slate-300">·</span>
+                <span>VO2 {metrics.vo2Max}</span>
+                <span className="text-slate-300">·</span>
+                <span className="text-amber-700">FTP {metrics.ftp}W</span>
+                <span className="text-slate-300">·</span>
+                <span className="text-rose-600">HR {metrics.maxHr}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileSummaryOpen((prev) => !prev)}
+                aria-expanded={isMobileSummaryOpen}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                {isMobileSummaryOpen ? '접기' : '상세 펼치기'}
+                {isMobileSummaryOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            </div>
+
+            <div className={`${isMobileSummaryOpen ? 'block' : 'hidden'} lg:block space-y-6`}>
             {/* Target Record Section */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
               <div className="flex justify-between items-center mb-3">
@@ -927,15 +1154,16 @@ export default function App() {
                 </div>
               </div>
             </section>
+            </div>
           </aside>
 
           {/* Right Column / Main Workspace Area on Desktop (8 cols) */}
           <div className="lg:col-span-8 space-y-6">
-            {/* Main Navigation Tabs */}
-            <div className="w-full flex bg-white rounded-2xl p-1.5 shadow-xs border border-slate-200/80 gap-1 overflow-x-auto no-scrollbar">
+            {/* Desktop Main Navigation Tabs (Hidden on Mobile, replaced by Fixed Bottom Nav) */}
+            <div className="hidden md:flex w-full bg-white rounded-2xl p-1.5 shadow-xs border border-slate-200/80 gap-1 overflow-x-auto no-scrollbar">
               <button 
                 onClick={() => setActiveMainTab('schedule')}
-                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 ${
+                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 whitespace-nowrap ${
                   activeMainTab === 'schedule' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
@@ -946,7 +1174,7 @@ export default function App() {
               </button>
               <button 
                 onClick={() => setActiveMainTab('training')}
-                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 ${
+                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 whitespace-nowrap ${
                   activeMainTab === 'training' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
@@ -957,7 +1185,7 @@ export default function App() {
               </button>
               <button 
                 onClick={() => setActiveMainTab('nutrition')}
-                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 ${
+                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 whitespace-nowrap ${
                   activeMainTab === 'nutrition' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
@@ -968,7 +1196,7 @@ export default function App() {
               </button>
               <button 
                 onClick={() => setActiveMainTab('supplements')}
-                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 ${
+                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 whitespace-nowrap ${
                   activeMainTab === 'supplements' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
@@ -979,7 +1207,7 @@ export default function App() {
               </button>
               <button 
                 onClick={() => setActiveMainTab('pace')}
-                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 ${
+                className={`flex-1 min-w-[70px] py-2.5 px-2 text-xs font-bold rounded-xl transition-all duration-200 whitespace-nowrap ${
                   activeMainTab === 'pace' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
@@ -1021,7 +1249,7 @@ export default function App() {
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {WORKOUT_BLOCKS.filter(b => b.id !== 'rest-day').map(block => {
                               const isSelected = daySchedule[period].includes(block.id);
-                              const color = getThemeColor(block.type);
+                              const theme = SPORT_THEME_CLASSES[block.type];
                               
                               const toggleBlock = () => {
                                 setWeeklySchedule(prev => {
@@ -1040,14 +1268,15 @@ export default function App() {
                               return (
                                 <button
                                   key={block.id}
+                                  type="button"
                                   onClick={toggleBlock}
                                   className={`p-2 rounded-xl text-left border text-[10px] transition-all ${
                                     isSelected 
-                                      ? `border-${color}-500 bg-${color}-50 scale-[1.02] shadow-sm` 
+                                      ? theme.selectedBtn
                                       : 'border-slate-100 bg-white hover:bg-slate-50 hover:border-slate-300'
                                   }`}
                                 >
-                                  <div className={`flex items-center gap-1 mb-1 ${isSelected ? `text-${color}-600` : 'text-slate-500'}`}>
+                                  <div className={`flex items-center gap-1 mb-1 ${isSelected ? theme.selectedIcon : 'text-slate-500'}`}>
                                     <SportIcon type={block.type} size={12} />
                                     <span className="font-bold truncate">{block.type.toUpperCase()}</span>
                                   </div>
@@ -1071,8 +1300,10 @@ export default function App() {
                   const hasNone = amItems.length === 0 && pmItems.length === 0;
                   const items = hasNone ? [WORKOUT_BLOCKS.find(b => b.id === 'rest-day')!] : [...amItems, ...pmItems];
                   
-                  const primaryColor = getThemeColor(items[0]?.type || 'rest');
+                  const primaryTheme = SPORT_THEME_CLASSES[items[0]?.type || 'rest'];
                   const isExpanded = expandedDays.includes(day);
+                  const matchedPresetId = getMatchedPresetId(day, daySchedule.am, daySchedule.pm);
+                  const matchedPreset = getPresetById(matchedPresetId);
                   
                   return (
                     <div 
@@ -1081,33 +1312,52 @@ export default function App() {
                         isExpanded ? 'border-slate-300 shadow-md' : 'border-slate-100 shadow-sm'
                       }`}
                     >
-                      <div className={`absolute left-0 top-0 bottom-0 w-1.5 bg-${primaryColor}-500`}></div>
+                      <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${primaryTheme.bar}`}></div>
                       <button 
+                        type="button"
                         onClick={() => toggleDay(day)}
-                        className="w-full p-4 pl-5 flex items-center justify-between text-left"
+                        className="w-full p-4 pl-5 flex items-center justify-between text-left gap-3"
                       >
-                        <div className="flex items-center gap-4">
-                          <div className={`flex items-center gap-1`}>
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="flex items-center gap-1 shrink-0">
                             {items.map((item, idx) => {
-                              const iconColor = getThemeColor(item.type);
+                              const iconTheme = SPORT_THEME_CLASSES[item.type];
                               return (
-                                <div key={idx} className={`w-8 h-8 rounded-lg flex items-center justify-center bg-${iconColor}-50 text-${iconColor}-600 shadow-sm`}>
+                                <div key={idx} className={`w-8 h-8 rounded-lg flex items-center justify-center ${iconTheme.iconBox} shadow-sm`}>
                                   <SportIcon type={item.type} size={16} />
                                 </div>
                               );
                             })}
                           </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">{day}</span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter whitespace-nowrap">{day}</span>
+                              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded whitespace-nowrap">
+                                {matchedPreset.shortLabel}
+                              </span>
                             </div>
-                            <h3 className="font-bold text-sm leading-tight text-slate-800">
+                            <h3 className="font-bold text-sm leading-tight text-slate-800 mt-0.5">
                               {hasNone ? 'REST' : items.map(i => i.title).join(' + ')}
                             </h3>
                           </div>
                         </div>
-                        {isExpanded ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+                        {isExpanded ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
                       </button>
+
+                      {/* Matched Nutrition Preset Quick Jump Strip */}
+                      <div className="px-4 pl-5 pb-3 -mt-1 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400 truncate">
+                          매칭 영양: <span className="font-semibold text-slate-600">{matchedPreset.shortLabel}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToNutritionPreset(matchedPresetId)}
+                          className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50/70 hover:bg-indigo-100/80 border border-indigo-100 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          오늘의 영양 프리셋 보기
+                          <ArrowRight size={12} />
+                        </button>
+                      </div>
 
                       <AnimatePresence>
                         {isExpanded && (
@@ -1115,7 +1365,7 @@ export default function App() {
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
-                            className="px-4 pb-4 border-t border-slate-50"
+                            className="px-4 pl-5 pb-4 border-t border-slate-50"
                           >
                            {amItems.length > 0 && (
                             <div className="pt-4">
@@ -1124,8 +1374,8 @@ export default function App() {
                               </div>
                               {amItems.map((item, itemIdx) => (
                                 <div key={item.id} className={`${itemIdx > 0 ? "mt-4 pt-4 border-t border-slate-100 border-dashed" : ""}`}>
-                                  <div className="font-bold text-xs text-indigo-900 mb-2 flex items-center gap-1">
-                                    <span className={`w-1.5 h-1.5 rounded-full bg-${getThemeColor(item.type)}-400`}></span>
+                                  <div className="font-bold text-xs text-indigo-900 mb-2 flex items-center gap-1.5">
+                                    <span className={`w-1.5 h-1.5 rounded-full ${SPORT_THEME_CLASSES[item.type].dot}`}></span>
                                     {item.title} 훈련
                                   </div>
                                   {item.id === 'run-treadmill' ? (
@@ -1134,24 +1384,33 @@ export default function App() {
                                     <div className="space-y-4">
                                       {item.sessions.map((session, idx) => (
                                         <div key={idx} className="space-y-2">
-                                          <div className="flex items-center gap-2">
-                                            <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">{session.period}</span>
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            {session.period && (
+                                              <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase whitespace-nowrap">{session.period}</span>
+                                            )}
                                             <span className="text-xs font-bold">{session.activity}</span>
                                           </div>
-                                          {session.details && <p className="text-xs text-slate-500 pl-2 border-l-2 border-slate-100">{session.details}</p>}
+                                          {session.details && <p className="text-xs text-slate-500 pl-2 border-l-2 border-slate-100">{formatDynamicDetail(session.details)}</p>}
                                           {session.fullDetails && (
                                             <ul className="space-y-1.5 pl-2 border-l-2 border-slate-100">
                                               {session.fullDetails.map((detail, dIdx) => (
                                                 <li key={dIdx} className="text-xs text-slate-500 flex items-start gap-2">
                                                   <span className="mt-1.5 w-1 h-1 rounded-full bg-slate-300 shrink-0"></span>
-                                                  {detail}
+                                                  {formatDynamicDetail(detail)}
                                                 </li>
                                               ))}
                                             </ul>
                                           )}
                                         </div>
                                       ))}
-                                      {item.id === 'cycle-indoor' && <CycleIndoorWorkout defaultFtp={metrics.ftp || '200'} />}
+                                      {item.id === 'cycle-indoor' && (
+                                        <CycleIndoorWorkout
+                                          ftp={metrics.ftp}
+                                          onChangeFtp={(nextFtp) =>
+                                            setMetrics((prev) => ({ ...prev, ftp: nextFtp }))
+                                          }
+                                        />
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -1166,8 +1425,8 @@ export default function App() {
                               </div>
                               {pmItems.map((item, itemIdx) => (
                                 <div key={item.id} className={`${itemIdx > 0 ? "mt-4 pt-4 border-t border-slate-100 border-dashed" : ""}`}>
-                                  <div className="font-bold text-xs text-indigo-900 mb-2 flex items-center gap-1">
-                                    <span className={`w-1.5 h-1.5 rounded-full bg-${getThemeColor(item.type)}-400`}></span>
+                                  <div className="font-bold text-xs text-indigo-900 mb-2 flex items-center gap-1.5">
+                                    <span className={`w-1.5 h-1.5 rounded-full ${SPORT_THEME_CLASSES[item.type].dot}`}></span>
                                     {item.title} 훈련
                                   </div>
                                   {item.id === 'run-treadmill' ? (
@@ -1176,24 +1435,33 @@ export default function App() {
                                     <div className="space-y-4">
                                       {item.sessions.map((session, idx) => (
                                         <div key={idx} className="space-y-2">
-                                          <div className="flex items-center gap-2">
-                                            <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">{session.period}</span>
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            {session.period && (
+                                              <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase whitespace-nowrap">{session.period}</span>
+                                            )}
                                             <span className="text-xs font-bold">{session.activity}</span>
                                           </div>
-                                          {session.details && <p className="text-xs text-slate-500 pl-2 border-l-2 border-slate-100">{session.details}</p>}
+                                          {session.details && <p className="text-xs text-slate-500 pl-2 border-l-2 border-slate-100">{formatDynamicDetail(session.details)}</p>}
                                           {session.fullDetails && (
                                             <ul className="space-y-1.5 pl-2 border-l-2 border-slate-100">
                                               {session.fullDetails.map((detail, dIdx) => (
                                                 <li key={dIdx} className="text-xs text-slate-500 flex items-start gap-2">
                                                   <span className="mt-1.5 w-1 h-1 rounded-full bg-slate-300 shrink-0"></span>
-                                                  {detail}
+                                                  {formatDynamicDetail(detail)}
                                                 </li>
                                               ))}
                                             </ul>
                                           )}
                                         </div>
                                       ))}
-                                      {item.id === 'cycle-indoor' && <CycleIndoorWorkout defaultFtp={metrics.ftp || '200'} />}
+                                      {item.id === 'cycle-indoor' && (
+                                        <CycleIndoorWorkout
+                                          ftp={metrics.ftp}
+                                          onChangeFtp={(nextFtp) =>
+                                            setMetrics((prev) => ({ ...prev, ftp: nextFtp }))
+                                          }
+                                        />
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -1228,28 +1496,93 @@ export default function App() {
                 { type: 'swim' as SportType, title: '수영 (Swim)' },
                 { type: 'cycle' as SportType, title: '자전거 (Cycle)' },
                 { type: 'run' as SportType, title: '달리기 (Run)' },
-              ].map(category => (
+                { type: 'strength' as SportType, title: '웨이트 트레이닝 (Strength & Core)' },
+              ].map(category => {
+                const catTheme = SPORT_THEME_CLASSES[category.type];
+                const isCatOpen = expandedTrainingCategories.includes(category.type);
+                return (
                 <div key={category.type} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                   <button
+                    type="button"
                     onClick={() => {
                       setExpandedTrainingCategories(prev => 
                         prev.includes(category.type) ? prev.filter(t => t !== category.type) : [...prev, category.type]
                       )
                     }}
-                    className={`w-full p-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-${getThemeColor(category.type)}-50/30 transition-colors`}
+                    className={`w-full p-4 border-b border-slate-100 flex items-center justify-between gap-2 ${catTheme.headerBg} transition-colors`}
                   >
                     <div className="flex items-center gap-2">
-                       <SportIcon type={category.type} size={18} className={`text-${getThemeColor(category.type)}-500`} />
-                       <h3 className="font-bold text-slate-800">{category.title}</h3>
+                       <SportIcon type={category.type} size={18} className={catTheme.headerIcon} />
+                       <h3 className="font-bold text-slate-800 text-left">{category.title}</h3>
                     </div>
-                    {expandedTrainingCategories.includes(category.type) ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+                    {isCatOpen ? <ChevronUp size={16} className="text-slate-400 shrink-0" /> : <ChevronDown size={16} className="text-slate-400 shrink-0" />}
                   </button>
-                  {expandedTrainingCategories.includes(category.type) && (
+                  {isCatOpen && (
                     <div className="p-4 space-y-5">
-                      {WORKOUT_BLOCKS.filter(b => b.type === category.type).map((item, idx) => (
+                      {category.type === 'strength' ? (
+                        <div className="space-y-4">
+                          {/* 하체 고중량 저반복 */}
+                          <div className="bg-purple-50/40 rounded-xl p-4 border border-purple-100 space-y-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <h4 className="text-xs sm:text-sm font-extrabold text-purple-950 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0"></span>
+                                하체 고중량 저반복 (러닝 이코노미·파워 향상)
+                              </h4>
+                              <span className="text-[10px] font-bold bg-white text-purple-700 border border-purple-200 px-2 py-0.5 rounded-md whitespace-nowrap">
+                                주 2회 · 3~5회 × 3~4세트
+                              </span>
+                            </div>
+                            <ul className="space-y-1.5 text-xs text-slate-700 pl-1">
+                              <li className="flex items-start gap-2">
+                                <span className="mt-1.5 w-1 h-1 rounded-full bg-purple-400 shrink-0"></span>
+                                <span><strong className="text-slate-900">핵심 종목:</strong> 바벨 스쿼트, 불가리안 스플릿 스쿼트</span>
+                              </li>
+                              <li className="flex items-start gap-2">
+                                <span className="mt-1.5 w-1 h-1 rounded-full bg-purple-400 shrink-0"></span>
+                                <span><strong className="text-slate-900">수행 프로토콜:</strong> 주 2회, 3~5회 × 3~4세트, 세트 간 충분한 휴식(2~3분)으로 신경계 피로를 최소화하며 최대 출력 유지</span>
+                              </li>
+                            </ul>
+                          </div>
+
+                          {/* 저항성 복근 */}
+                          <div className="bg-indigo-50/40 rounded-xl p-4 border border-indigo-100 space-y-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <h4 className="text-xs sm:text-sm font-extrabold text-indigo-950 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+                                저항성 복근 (코어 안정성·선명도)
+                              </h4>
+                              <span className="text-[10px] font-bold bg-white text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md whitespace-nowrap">
+                                주 2회 · 3~4세트
+                              </span>
+                            </div>
+                            <ul className="space-y-1.5 text-xs text-slate-700 pl-1">
+                              <li className="flex items-start gap-2">
+                                <span className="mt-1.5 w-1 h-1 rounded-full bg-indigo-400 shrink-0"></span>
+                                <span><strong className="text-slate-900">핵심 종목:</strong> 행잉 레그레이즈, 케이블 크런치</span>
+                              </li>
+                              <li className="flex items-start gap-2">
+                                <span className="mt-1.5 w-1 h-1 rounded-full bg-indigo-400 shrink-0"></span>
+                                <span><strong className="text-slate-900">수행 프로토콜:</strong> 주 2회, 하체 운동 마무리 단계에서 3~4세트 집중 수행</span>
+                              </li>
+                            </ul>
+                          </div>
+
+                          {/* 복합 훈련 팁 */}
+                          <div className="bg-orange-50/60 rounded-xl p-3.5 border border-orange-100 flex items-start gap-2.5 text-xs text-orange-950">
+                            <Info size={16} className="text-orange-600 shrink-0 mt-0.5" />
+                            <div>
+                              <div className="font-extrabold text-orange-900 mb-0.5">복합 훈련 팁 (Concurrent Training)</div>
+                              <p className="text-slate-700 leading-relaxed">
+                                수영·러닝·사이클 등 유산소 훈련과 <strong className="text-orange-800">최소 3~6시간 분리</strong>하여 수행하면 근신경 피로와 간섭 효과를 줄여 폭발적 근력 향상을 극대화할 수 있습니다. (예: 화·목 새벽 수영 + 퇴근 후 하체 웨이트)
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                      WORKOUT_BLOCKS.filter(b => b.type === category.type).map((item, idx) => (
                       <div key={item.id} className={`${idx > 0 ? "pt-5 border-t border-slate-100 border-dashed" : ""}`}>
                         <div className="font-bold text-sm text-slate-800 mb-3 flex items-center gap-1.5">
-                          <span className={`w-2 h-2 rounded-full bg-${getThemeColor(item.type)}-400`}></span>
+                          <span className={`w-2 h-2 rounded-full ${SPORT_THEME_CLASSES[item.type].dot}`}></span>
                           {item.title}
                         </div>
                         {item.id === 'run-treadmill' ? (
@@ -1261,28 +1594,37 @@ export default function App() {
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-bold text-slate-700">{session.activity}</span>
                                 </div>
-                                {session.details && <p className="text-xs text-slate-600 pl-3 border-l-2 border-slate-100">{session.details}</p>}
+                                {session.details && <p className="text-xs text-slate-600 pl-3 border-l-2 border-slate-100">{formatDynamicDetail(session.details)}</p>}
                                 {session.fullDetails && (
                                   <ul className="space-y-1.5 pl-3 border-l-2 border-slate-100">
                                     {session.fullDetails.map((detail, dIdx) => (
                                       <li key={dIdx} className="text-xs text-slate-600 flex items-start gap-2">
                                         <span className="mt-1.5 w-1 h-1 rounded-full bg-slate-300 shrink-0"></span>
-                                        {detail}
+                                        {formatDynamicDetail(detail)}
                                       </li>
                                     ))}
                                   </ul>
                                 )}
-                                {item.id === 'cycle-indoor' && <CycleIndoorWorkout defaultFtp={metrics.ftp || '200'} />}
+                                {item.id === 'cycle-indoor' && (
+                                  <CycleIndoorWorkout
+                                    ftp={metrics.ftp}
+                                    onChangeFtp={(nextFtp) =>
+                                      setMetrics((prev) => ({ ...prev, ftp: nextFtp }))
+                                    }
+                                  />
+                                )}
                               </div>
                             ))}
                           </div>
                         )}
                       </div>
-                    ))}
+                    ))
+                    )}
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         ) : activeMainTab === 'nutrition' ? (
@@ -1293,6 +1635,8 @@ export default function App() {
               onToggleBodyGoal={() => toggleNutritionSection('bodyGoal')}
               isMealPlannerOpen={expandedNutritionSections.includes('planner')}
               onToggleMealPlanner={() => toggleNutritionSection('planner')}
+              pendingPresetId={pendingPresetId}
+              onConsumePendingPreset={handleConsumePendingPreset}
             />
 
             {/* Nutrition Guide Accordion */}
@@ -1385,14 +1729,30 @@ export default function App() {
                         borderColor = "border-purple-100";
                       }
 
+                      const isSportsDrink = item.title.includes('스포츠 음료');
+                      const targetBottleMl = nutritionTab === 'olympic' ? 500 : 750;
+
                       return (
                         <div key={idx} className={`${bgColor} rounded-xl p-3 border ${borderColor} flex gap-3`}>
-                          <div className={`mt-0.5 ${iconColor}`}>
+                          <div className={`mt-0.5 shrink-0 ${iconColor}`}>
                             <Icon size={18} />
                           </div>
-                          <div>
-                            <h4 className="text-xs font-bold text-slate-900 mb-1">{item.title}</h4>
-                            <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{item.desc}</p>
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div>
+                              <h4 className="text-xs font-bold text-slate-900 mb-1">{item.title}</h4>
+                              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{item.desc}</p>
+                            </div>
+                            {isSportsDrink && (
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToDiyCalculator(targetBottleMl)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs transition-colors whitespace-nowrap"
+                              >
+                                <Zap size={12} className="shrink-0" />
+                                DIY 계산기로 비율 맞추기 ({targetBottleMl}ml)
+                                <ArrowRight size={12} className="shrink-0" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -1455,7 +1815,10 @@ export default function App() {
                   <Zap size={16} className="text-indigo-600" />
                   DIY 에너지 및 전해질 음료 제조법
                 </h3>
-                <RocketFuelCalculator />
+                <RocketFuelCalculator
+                  pendingWaterVolume={pendingDiyWaterVolume}
+                  onConsumePendingWaterVolume={handleConsumePendingDiyWaterVolume}
+                />
               </div>
             )}
             
@@ -1508,6 +1871,18 @@ export default function App() {
                                 <li><span className="font-bold text-slate-700">적정 용량:</span> 아르기닌 3~5g 또는 시트룰린 3~8g</li>
                                 <li><span className="font-bold text-slate-700">섭취 타이밍:</span> 운동 30분~1시간 전</li>
                                 <li><span className="font-bold text-slate-700">섭취 방법:</span> 공복에 물과 함께 섭취해야 흡수율이 가장 좋습니다.</li>
+                              </ul>
+                            </div>
+
+                            <div className="bg-amber-50/50 rounded-xl p-4 border border-amber-100">
+                              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                <h4 className="text-sm font-bold text-slate-900">⑥ 고클린 카페인 에너지 샷 (230mg)</h4>
+                                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md whitespace-nowrap">후반부 부스터</span>
+                              </div>
+                              <ul className="space-y-2 text-xs text-slate-600">
+                                <li><span className="font-bold text-slate-700">주의사항:</span> 1포당 고함량 카페인(230mg)이므로 레이스 초반 섭취를 금지합니다(심박 과상승·위장 부담 주의).</li>
+                                <li><span className="font-bold text-slate-700">섭취 타이밍:</span> 마라톤 풀코스 25~30km 구간 또는 하프 코스(70.3) 달리기 후반부 집중력·피로 한계 돌파 시 활용</li>
+                                <li><span className="font-bold text-slate-700">섭취 방법:</span> 한 번에 다 마시지 말고 2~3회로 나누어 물과 함께 분할 섭취합니다.</li>
                               </ul>
                             </div>
                           </div>
@@ -1600,6 +1975,40 @@ export default function App() {
                                 <li><span className="font-bold text-slate-700">섭취 방법:</span> 물이나 우유에 타서 섭취. 유당불내증(우유 소화 불량)이 없다면 가성비가 좋은 WPC를, 소화가 잘 안 된다면 유당을 제거한 WPI 제품을 선택하시면 됩니다.</li>
                               </ul>
                             </div>
+
+                            <div className="bg-emerald-50/40 rounded-xl p-4 border border-emerald-100">
+                              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                <h4 className="text-sm font-bold text-slate-900">⑦ 완두콩(Pea) 프로틴</h4>
+                                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md whitespace-nowrap">식물성 · 철분 8mg</span>
+                              </div>
+                              <ul className="space-y-2 text-xs text-slate-600">
+                                <li><span className="font-bold text-slate-700">특징 및 효과:</span> 저알레르기·유당 프리로 소화가 편안하며, 1스쿱당 철분 8mg이 풍부해 장거리 러너의 철분 부족(스포츠 빈혈) 방어에 유리합니다.</li>
+                                <li><span className="font-bold text-slate-700">아미노산 보완:</span> 메티오닌·류신(2.5g 이상) 충족을 위해 1.3~1.5스쿱을 섭취하거나 곡류·달걀·유청 단백질과 병용하세요.</li>
+                                <li><span className="font-bold text-slate-700">흡수 팁:</span> 철분 흡수율을 높이기 위해 비타민 C가 풍부한 과일과 함께 섭취하고, 커피·녹차(탄닌)와의 동시 섭취는 피합니다.</li>
+                              </ul>
+                            </div>
+
+                            <div className="bg-indigo-50/40 rounded-xl p-4 border border-indigo-100">
+                              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                <h4 className="text-sm font-bold text-slate-900">⑧ 알비온 글리시네이트 마그네슘</h4>
+                                <span className="text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-md whitespace-nowrap">취침 전 200mg</span>
+                              </div>
+                              <ul className="space-y-2 text-xs text-slate-600">
+                                <li><span className="font-bold text-slate-700">특징 및 효과:</span> 킬레이트 형태(TRAACS)로 생체이용률·흡수율이 높고 산화마그네슘 대비 위장 부담(설사 등)을 최소화합니다.</li>
+                                <li><span className="font-bold text-slate-700">적정 용량 및 타이밍:</span> 취침 전 200mg 섭취로 신경 안정, 근육 이완, 숙면 유도 및 레이스 후반 근육 경련 예방에 도움을 줍니다.</li>
+                              </ul>
+                            </div>
+
+                            <div className="bg-sky-50/40 rounded-xl p-4 border border-sky-100">
+                              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                <h4 className="text-sm font-bold text-slate-900">⑨ 쿄와/아지푸어 L-글루타민 (가루형)</h4>
+                                <span className="text-[10px] font-bold bg-sky-100 text-sky-800 px-2 py-0.5 rounded-md whitespace-nowrap">훈련 직후 5~10g</span>
+                              </div>
+                              <ul className="space-y-2 text-xs text-slate-600">
+                                <li><span className="font-bold text-slate-700">효과:</span> 고강도·장거리 훈련 직후 일시적으로 면역력이 떨어지는 &apos;열린 창문(Open Window)&apos; 구간을 방어하고 장 점막을 보호합니다.</li>
+                                <li><span className="font-bold text-slate-700">적정 용량 및 타이밍:</span> 고강도·장거리 훈련 직후 5g(극심한 체력 소모 시 최대 10g)을 물이나 단백질 쉐이크에 타서 섭취합니다.</li>
+                              </ul>
+                            </div>
                           </div>
                         </motion.div>
                       )}
@@ -1687,7 +2096,7 @@ export default function App() {
                                 <div className="bg-white p-3 rounded-lg border border-slate-100">
                                   <span className="text-[10px] font-bold text-indigo-600 uppercase mb-1 block">운동 중</span>
                                   <p className="text-xs font-bold text-slate-800 mb-1">BCAA(가루) + 스포츠 음료 분말</p>
-                                  <p className="text-[11px] text-slate-600">사이클 훈련 시 FTP 210W 수준의 파워를 장시간 꾸준히 밀어주거나, 강도 높은 러닝을 이어갈 때 물통에 타서 수시로 마십니다. 근육 분해를 막고 에너지를 지속적으로 공급합니다.</p>
+                                  <p className="text-[11px] text-slate-600">사이클 훈련 시 FTP {metrics.ftp}W 수준의 파워를 장시간 꾸준히 밀어주거나, 강도 높은 러닝을 이어갈 때 물통에 타서 수시로 마십니다. 근육 분해를 막고 에너지를 지속적으로 공급합니다.</p>
                                 </div>
                                 <div className="bg-white p-3 rounded-lg border border-slate-100">
                                   <span className="text-[10px] font-bold text-indigo-600 uppercase mb-1 block">운동 직후</span>
@@ -1741,7 +2150,7 @@ export default function App() {
         </div>
 
         {/* Info Footer */}
-        <footer className="pt-8 pb-8 text-center space-y-2">
+        <footer className="pt-8 pb-6 text-center space-y-2">
           <div className="inline-flex items-center gap-2 bg-slate-200/60 px-3 py-1.5 rounded-full text-[10px] font-medium text-slate-600">
             <Info size={12} />
             전환 훈련(Brick)이 실전 퍼포먼스의 핵심입니다.
@@ -1749,6 +2158,52 @@ export default function App() {
           <p className="text-[10px] text-slate-400">© 2026 Triathlon Manager. All rights reserved.</p>
         </footer>
       </main>
+
+      {/* Mobile Fixed Bottom Navigation Bar (Visible below md) */}
+      <nav
+        aria-label="모바일 하단 내비게이션"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      >
+        <div className="grid grid-cols-5 max-w-lg mx-auto px-1 py-1.5">
+          {(
+            [
+              { id: 'schedule', label: '스케줄', Icon: Calendar },
+              { id: 'training', label: '훈련', Icon: Activity },
+              { id: 'nutrition', label: '영양', Icon: Utensils },
+              { id: 'supplements', label: 'DIY', Icon: Pill },
+              { id: 'pace', label: '페이스', Icon: Timer },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const isActive = activeMainTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveMainTab(id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-colors whitespace-nowrap ${
+                  isActive
+                    ? 'text-indigo-600 bg-indigo-50/80 font-extrabold'
+                    : 'text-slate-500 hover:text-slate-800 font-semibold'
+                }`}
+              >
+                <Icon size={18} strokeWidth={isActive ? 2.4 : 2} />
+                <span className="text-[10px] leading-tight whitespace-nowrap">
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* JSON Backup & Restore Modal */}
+      <BackupRestoreModal
+        isOpen={isBackupModalOpen}
+        onClose={() => setIsBackupModalOpen(false)}
+      />
     </div>
   );
 }

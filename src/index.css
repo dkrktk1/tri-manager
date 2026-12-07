@@ -12,6 +12,7 @@
 @layer base {
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
+    word-break: keep-all;
   }
 }
 
@@ -20,4 +21,5 @@
   .card-cycle { @apply border-green-100 bg-green-50/30; }
   .card-run { @apply border-red-100 bg-red-50/30; }
   .card-brick { @apply border-orange-100 bg-orange-50/30; }
+  .card-strength { @apply border-purple-100 bg-purple-50/30; }
 }

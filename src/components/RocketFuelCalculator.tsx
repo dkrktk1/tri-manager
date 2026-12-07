@@ -1,11 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Zap, Droplet, Info, Sparkles, Sun, Thermometer } from 'lucide-react';
 
-export const RocketFuelCalculator: React.FC = () => {
+interface RocketFuelCalculatorProps {
+  pendingWaterVolume?: number | null;
+  onConsumePendingWaterVolume?: () => void;
+}
+
+export const RocketFuelCalculator: React.FC<RocketFuelCalculatorProps> = ({
+  pendingWaterVolume = null,
+  onConsumePendingWaterVolume,
+}) => {
   const [environment, setEnvironment] = useState<'general' | 'summer'>('general');
   const [waterVolume, setWaterVolume] = useState<number>(750);
   const [carbSource, setCarbSource] = useState<'A' | 'B'>('A');
   const [sodiumSource, setSodiumSource] = useState<'A' | 'B'>('A');
+
+  useEffect(() => {
+    if (
+      typeof pendingWaterVolume === 'number' &&
+      pendingWaterVolume >= 250 &&
+      pendingWaterVolume <= 750
+    ) {
+      setWaterVolume(pendingWaterVolume);
+      onConsumePendingWaterVolume?.();
+    }
+  }, [pendingWaterVolume, onConsumePendingWaterVolume]);
 
   // Step 1: Total Required Amounts (Proportion based on 750ml bottle)
   const isSummer = environment === 'summer';
@@ -131,12 +150,12 @@ export const RocketFuelCalculator: React.FC = () => {
 
           {/* 2. Water Volume */}
           <div className="space-y-2 bg-slate-50/80 p-3.5 rounded-xl border border-slate-100">
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center gap-2">
               <label className="font-bold text-slate-800 flex items-center gap-1.5 break-keep">
-                <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
+                <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0"></span>
                 2. 준비할 물의 총량 (Water Volume)
               </label>
-              <span className="text-sm font-black text-indigo-600 bg-white px-2.5 py-0.5 rounded-lg border border-indigo-100 shadow-2xs font-mono">
+              <span className="text-sm font-black text-indigo-600 bg-white px-2.5 py-0.5 rounded-lg border border-indigo-100 shadow-2xs font-mono whitespace-nowrap shrink-0">
                 {waterVolume} ml
               </span>
             </div>
@@ -240,57 +259,57 @@ export const RocketFuelCalculator: React.FC = () => {
           {/* Recipe List */}
           <div className="space-y-2.5 text-xs text-slate-800">
             {/* 💧 물 */}
-            <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
               <span className="flex items-center gap-2 font-medium text-slate-700">
                 <Droplet size={16} className="text-cyan-600 shrink-0" />
                 물
               </span>
-              <span className="font-extrabold text-slate-900 text-sm font-mono">
+              <span className="font-extrabold text-slate-900 text-sm font-mono whitespace-nowrap shrink-0">
                 {waterVolume} ml
               </span>
             </div>
 
             {/* ⚡ Carb 1 */}
-            <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
               <span className="flex items-center gap-2 font-medium text-slate-700">
                 <Zap size={16} className="text-indigo-600 shrink-0" />
                 {carb1Name}
               </span>
-              <span className="font-extrabold text-indigo-600 text-sm font-mono">
+              <span className="font-extrabold text-indigo-600 text-sm font-mono whitespace-nowrap shrink-0">
                 {carb1Amount} g
               </span>
             </div>
 
             {/* ⚡ Carb 2 */}
-            <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
               <span className="flex items-center gap-2 font-medium text-slate-700">
                 <Zap size={16} className="text-purple-600 shrink-0" />
                 {carb2Name}
               </span>
-              <span className="font-extrabold text-purple-600 text-sm font-mono">
+              <span className="font-extrabold text-purple-600 text-sm font-mono whitespace-nowrap shrink-0">
                 {carb2Amount} g
               </span>
             </div>
 
             {/* Total Carbs & Concentration */}
             <div className="text-[11px] text-slate-500 text-right pr-1 italic">
-              (총 탄수화물: <span className="font-bold text-slate-800">{totalCarbs} g</span> / 농도: <span className="font-bold text-indigo-600">{concentrationStr}</span>)
+              (총 탄수화물: <span className="font-bold text-slate-800 whitespace-nowrap">{totalCarbs} g</span> / 농도: <span className="font-bold text-indigo-600 whitespace-nowrap">{concentrationStr}</span>)
             </div>
 
             {/* 🧂 Sodium */}
-            <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
               <span className="flex items-center gap-2 font-medium text-slate-700">
                 <span className="text-sm">🧂</span>
                 {sodiumName}
               </span>
-              <span className="font-extrabold text-amber-600 text-sm font-mono">
+              <span className="font-extrabold text-amber-600 text-sm font-mono whitespace-nowrap shrink-0">
                 {sodiumAmount} g
               </span>
             </div>
 
             {/* Total Sodium */}
             <div className="text-[11px] text-slate-500 text-right pr-1 italic">
-              (총 나트륨: <span className="font-bold text-slate-800">{totalSodium} mg</span>)
+              (총 나트륨: <span className="font-bold text-slate-800 whitespace-nowrap">{totalSodium} mg</span>)
             </div>
           </div>
 

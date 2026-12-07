@@ -37,7 +37,8 @@ function formatSecToMinSec(totalSec: number): string {
 }
 
 export const PaceConversionCards: React.FC = () => {
-  // Treadmill table step toggle (default: 1~25 km/h integer steps)
+  // Treadmill table range & step toggles (default: practical 8~20 km/h integer steps)
+  const [showFullRange, setShowFullRange] = useState(false);
   const [showHalfSteps, setShowHalfSteps] = useState(false);
 
   // 400m Track <-> 1km Pace bidirectional converter state (default: 108s <-> 4'30"/km)
@@ -121,50 +122,66 @@ export const PaceConversionCards: React.FC = () => {
   const totalKmSec = hasValidTrack ? parsed400 * 2.5 : 0;
   const speedKmh = totalKmSec > 0 ? 3600 / totalKmSec : 0;
 
-  const treadmillSpeeds = showHalfSteps
+  const baseSpeeds = showHalfSteps
     ? TREADMILL_HALF_SPEEDS
     : TREADMILL_INT_SPEEDS;
+  const treadmillSpeeds = showFullRange
+    ? baseSpeeds
+    : baseSpeeds.filter((s) => s >= 8 && s <= 20);
 
   return (
     <div className="space-y-6">
       {/* 1. 트레드밀 환산표 카드 */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between px-1 gap-2">
-          <h2 className="text-sm font-bold flex items-center gap-2 text-slate-800">
+        <div className="flex flex-wrap items-center justify-between px-1 gap-2">
+          <h2 className="text-sm font-bold flex items-center gap-2 text-slate-800 whitespace-nowrap">
             <Gauge size={16} className="text-indigo-600 shrink-0" />
             트레드밀 환산표
           </h2>
-          <div className="flex bg-white p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
-              onClick={() => setShowHalfSteps(false)}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
-                !showHalfSteps
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
+              onClick={() => setShowFullRange((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-colors whitespace-nowrap ${
+                showFullRange
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700'
               }`}
             >
-              1~25 정수
+              {showFullRange ? '실전 구간만 보기' : '전체(1~25 km/h) 보기'}
             </button>
-            <button
-              type="button"
-              onClick={() => setShowHalfSteps(true)}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
-                showHalfSteps
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              0.5 단위
-            </button>
+            <div className="flex bg-white p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setShowHalfSteps(false)}
+                className={`px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                  !showHalfSteps
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                정수
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowHalfSteps(true)}
+                className={`px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                  showHalfSteps
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                0.5 단위
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between text-[11px] text-slate-500">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
             <span>트레드밀 속도(km/h) → 1km 페이스 환산</span>
-            <span className="font-mono text-indigo-600 font-bold">
-              1 ~ 25 km/h
+            <span className="font-mono text-indigo-600 font-bold whitespace-nowrap">
+              {showFullRange ? '1 ~ 25 km/h' : '8 ~ 20 km/h (실전 구간)'}
             </span>
           </div>
 
@@ -174,20 +191,20 @@ export const PaceConversionCards: React.FC = () => {
               return (
                 <div
                   key={speed}
-                  className={`rounded-xl px-3 py-2 border flex items-center justify-between transition-colors ${
+                  className={`rounded-xl px-3 py-2 border flex items-center justify-between gap-1 transition-colors ${
                     isCommonRunZone
                       ? 'bg-indigo-50/40 border-indigo-100'
                       : 'bg-slate-50/70 border-slate-100'
                   }`}
                 >
-                  <span className="text-xs font-bold font-mono text-slate-700">
+                  <span className="text-xs font-bold font-mono text-slate-700 whitespace-nowrap">
                     {Number.isInteger(speed) ? speed : speed.toFixed(1)}
                     <span className="text-[10px] font-sans font-semibold text-slate-400 ml-0.5">
                       km/h
                     </span>
                   </span>
                   <span
-                    className={`text-xs sm:text-sm font-black font-mono ${
+                    className={`text-xs sm:text-sm font-black font-mono whitespace-nowrap ${
                       isCommonRunZone ? 'text-indigo-700' : 'text-slate-900'
                     }`}
                   >

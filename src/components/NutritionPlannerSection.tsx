@@ -21,6 +21,7 @@ interface PersistedPlannerState {
   presetId: SchedulePresetId;
   eee: number;
   slots: MealSlot[];
+  completedSlotIds: string[];
 }
 
 interface NutritionPlannerSectionProps {
@@ -28,6 +29,8 @@ interface NutritionPlannerSectionProps {
   onToggleBodyGoal: () => void;
   isMealPlannerOpen: boolean;
   onToggleMealPlanner: () => void;
+  pendingPresetId?: SchedulePresetId | null;
+  onConsumePendingPreset?: () => void;
 }
 
 const GOAL_STORAGE_KEY = 'triathlon_body_goal_v2';
@@ -82,7 +85,8 @@ function loadSavedGoalState(): BodyGoalState {
 function createCalculatedPlannerState(
   goalState: BodyGoalState,
   presetId: SchedulePresetId,
-  customEee?: number
+  customEee?: number,
+  completedSlotIds: string[] = []
 ): PersistedPlannerState {
   const preset = getPresetById(presetId);
   const eee =
@@ -95,10 +99,12 @@ function createCalculatedPlannerState(
     protein: calc.protein,
     fat: calc.fat,
   });
+  const validSlotIds = new Set(slots.map((s) => s.id));
   return {
     presetId: preset.id,
     eee,
     slots,
+    completedSlotIds: completedSlotIds.filter((id) => validSlotIds.has(id)),
   };
 }
 
@@ -123,14 +129,32 @@ function loadSavedPlannerState(goalState: BodyGoalState): PersistedPlannerState 
         ? Math.max(0, Math.round(parsed.eee))
         : preset.eee;
 
+    const validSlotIds = new Set(preset.slots.map((s) => s.id));
+    const savedCompleted: string[] = Array.isArray(parsed.completedSlotIds)
+      ? parsed.completedSlotIds.filter(
+          (id: unknown): id is string =>
+            typeof id === 'string' && validSlotIds.has(id)
+        )
+      : [];
+
     if (
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== preset.slots.length
     ) {
-      return createCalculatedPlannerState(goalState, preset.id, eee);
+      return createCalculatedPlannerState(
+        goalState,
+        preset.id,
+        eee,
+        savedCompleted
+      );
     }
 
-    const fallback = createCalculatedPlannerState(goalState, preset.id, eee);
+    const fallback = createCalculatedPlannerState(
+      goalState,
+      preset.id,
+      eee,
+      savedCompleted
+    );
     const slots: MealSlot[] = preset.slots.map((defaultSlot, idx) => {
       const saved = parsed.slots[idx];
       if (!saved || typeof saved !== 'object') return fallback.slots[idx];
@@ -155,6 +179,7 @@ function loadSavedPlannerState(goalState: BodyGoalState): PersistedPlannerState 
       presetId: preset.id,
       eee,
       slots,
+      completedSlotIds: savedCompleted,
     };
   } catch {
     return createCalculatedPlannerState(goalState, DEFAULT_PRESET_ID);
@@ -168,6 +193,8 @@ export const NutritionPlannerSection: React.FC<
   onToggleBodyGoal,
   isMealPlannerOpen,
   onToggleMealPlanner,
+  pendingPresetId = null,
+  onConsumePendingPreset,
 }) => {
   const [goalState, setGoalState] = useState<BodyGoalState>(() =>
     loadSavedGoalState()
@@ -175,6 +202,18 @@ export const NutritionPlannerSection: React.FC<
   const [plannerState, setPlannerState] = useState<PersistedPlannerState>(() =>
     loadSavedPlannerState(loadSavedGoalState())
   );
+
+  // Apply external preset request (from Schedule tab shortcut)
+  useEffect(() => {
+    if (pendingPresetId) {
+      setPlannerState((prev) =>
+        prev.presetId === pendingPresetId
+          ? prev
+          : createCalculatedPlannerState(goalState, pendingPresetId)
+      );
+      onConsumePendingPreset?.();
+    }
+  }, [pendingPresetId, goalState, onConsumePendingPreset]);
 
   // Persist goal settings
   useEffect(() => {
@@ -185,7 +224,7 @@ export const NutritionPlannerSection: React.FC<
     }
   }, [goalState]);
 
-  // Persist planner state (presetId, eee, slots)
+  // Persist planner state (presetId, eee, slots, completedSlotIds)
   useEffect(() => {
     try {
       localStorage.setItem(PLANNER_STORAGE_KEY, JSON.stringify(plannerState));
@@ -206,7 +245,12 @@ export const NutritionPlannerSection: React.FC<
   const handleChangeGoalState = (nextGoalState: BodyGoalState) => {
     setGoalState(nextGoalState);
     setPlannerState((prev) =>
-      createCalculatedPlannerState(nextGoalState, prev.presetId, prev.eee)
+      createCalculatedPlannerState(
+        nextGoalState,
+        prev.presetId,
+        prev.eee,
+        prev.completedSlotIds
+      )
     );
   };
 
@@ -217,7 +261,8 @@ export const NutritionPlannerSection: React.FC<
       createCalculatedPlannerState(
         DEFAULT_BODY_GOAL_STATE,
         prev.presetId,
-        prev.eee
+        prev.eee,
+        prev.completedSlotIds
       )
     );
   };
@@ -238,7 +283,12 @@ export const NutritionPlannerSection: React.FC<
   const handleEeeChange = (nextEee: number) => {
     const safeEee = Math.max(0, Math.round(nextEee));
     setPlannerState((prev) =>
-      createCalculatedPlannerState(goalState, prev.presetId, safeEee)
+      createCalculatedPlannerState(
+        goalState,
+        prev.presetId,
+        safeEee,
+        prev.completedSlotIds
+      )
     );
   };
 
@@ -284,6 +334,25 @@ export const NutritionPlannerSection: React.FC<
     }));
   };
 
+  const handleToggleSlotComplete = (slotId: string) => {
+    setPlannerState((prev) => {
+      const exists = prev.completedSlotIds.includes(slotId);
+      return {
+        ...prev,
+        completedSlotIds: exists
+          ? prev.completedSlotIds.filter((id) => id !== slotId)
+          : [...prev.completedSlotIds, slotId],
+      };
+    });
+  };
+
+  const handleResetCompletedSlots = () => {
+    setPlannerState((prev) => ({
+      ...prev,
+      completedSlotIds: [],
+    }));
+  };
+
   return (
     <>
       <BodyGoalCalculator
@@ -304,6 +373,7 @@ export const NutritionPlannerSection: React.FC<
         presetId={plannerState.presetId}
         eee={plannerState.eee}
         slots={plannerState.slots}
+        completedSlotIds={plannerState.completedSlotIds}
         currentFFM={unifiedNutrition.ffm}
         onSelectPreset={handleSelectPreset}
         onResetCurrentPreset={handleResetCurrentPreset}
@@ -311,6 +381,8 @@ export const NutritionPlannerSection: React.FC<
         onTotalMacroChange={handleTotalMacroChange}
         onSlotMacroChange={handleSlotMacroChange}
         onSlotStep={handleSlotStep}
+        onToggleSlotComplete={handleToggleSlotComplete}
+        onResetCompletedSlots={handleResetCompletedSlots}
       />
     </>
   );

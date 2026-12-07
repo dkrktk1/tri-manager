@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   Info,
   Calendar,
+  Check,
+  CheckCircle2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -34,6 +36,7 @@ interface DailyMealPlannerProps {
   presetId: SchedulePresetId;
   eee: number;
   slots: MealSlot[];
+  completedSlotIds: string[];
   currentFFM: number;
   onSelectPreset: (presetId: SchedulePresetId) => void;
   onResetCurrentPreset: () => void;
@@ -41,6 +44,8 @@ interface DailyMealPlannerProps {
   onTotalMacroChange: (macro: MacroKey, nextTotal: number) => void;
   onSlotMacroChange: (slotId: string, macro: MacroKey, nextValue: number) => void;
   onSlotStep: (slotId: string, macro: MacroKey, delta: number) => void;
+  onToggleSlotComplete: (slotId: string) => void;
+  onResetCompletedSlots: () => void;
 }
 
 interface NumericInputProps {
@@ -110,6 +115,7 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
   presetId,
   eee,
   slots,
+  completedSlotIds,
   currentFFM,
   onSelectPreset,
   onResetCurrentPreset,
@@ -117,9 +123,9 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
   onTotalMacroChange,
   onSlotMacroChange,
   onSlotStep,
+  onToggleSlotComplete,
+  onResetCompletedSlots,
 }) => {
-  const [showGuides, setShowGuides] = useState<boolean>(true);
-
   const currentPreset = getPresetById(presetId);
 
   // Derived daily totals directly from slots
@@ -127,6 +133,30 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
   const totalProtein = slots.reduce((sum, s) => sum + s.protein, 0);
   const totalFat = slots.reduce((sum, s) => sum + s.fat, 0);
   const totalKcal = calcKcal(totalCarbs, totalProtein, totalFat);
+
+  // Completed & Remaining targets calculation
+  const completedSet = new Set(completedSlotIds);
+  const completedCount = slots.filter((s) => completedSet.has(s.id)).length;
+  const completedCarbs = slots.reduce(
+    (sum, s) => (completedSet.has(s.id) ? sum + s.carbs : sum),
+    0
+  );
+  const completedProtein = slots.reduce(
+    (sum, s) => (completedSet.has(s.id) ? sum + s.protein : sum),
+    0
+  );
+  const completedFat = slots.reduce(
+    (sum, s) => (completedSet.has(s.id) ? sum + s.fat : sum),
+    0
+  );
+  const remainingCarbs = Math.max(0, totalCarbs - completedCarbs);
+  const remainingProtein = Math.max(0, totalProtein - completedProtein);
+  const remainingFat = Math.max(0, totalFat - completedFat);
+  const remainingKcal = Math.max(
+    0,
+    totalKcal - calcKcal(completedCarbs, completedProtein, completedFat)
+  );
+  const isAllCompleted = slots.length > 0 && completedCount === slots.length;
 
   const carbKcal = totalCarbs * 4;
   const proteinKcal = totalProtein * 4;
@@ -499,14 +529,79 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                   />
                 </svg>
               </div>
+              {/* Today Remaining Goal Bar (Live Syncs with Meal Checkboxes) */}
+              <div
+                className={`rounded-xl p-3 border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                  isAllCompleted
+                    ? 'bg-emerald-50/80 border-emerald-200'
+                    : 'bg-white border-indigo-100 shadow-2xs'
+                }`}
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CheckCircle2
+                    size={15}
+                    className={
+                      isAllCompleted
+                        ? 'text-emerald-600 shrink-0'
+                        : 'text-indigo-600 shrink-0'
+                    }
+                  />
+                  <span className="text-xs font-extrabold text-slate-800 whitespace-nowrap">
+                    오늘 남은 목표
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md whitespace-nowrap ${
+                      isAllCompleted
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    완료 {completedCount}/{slots.length}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+                  {isAllCompleted ? (
+                    <span className="text-xs font-extrabold text-emerald-700 whitespace-nowrap">
+                      오늘 식단 목표 달성 완료!
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-2 font-mono text-[11px] font-bold flex-wrap">
+                      <span className="text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap">
+                        {remainingKcal.toLocaleString()} kcal
+                      </span>
+                      <span className="text-indigo-700 whitespace-nowrap">
+                        탄 {remainingCarbs}g
+                      </span>
+                      <span className="text-orange-700 whitespace-nowrap">
+                        단 {remainingProtein}g
+                      </span>
+                      <span className="text-emerald-700 whitespace-nowrap">
+                        지 {remainingFat}g
+                      </span>
+                    </div>
+                  )}
+
+                  {completedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onResetCompletedSlots}
+                      className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-orange-50 text-slate-600 hover:text-orange-700 border border-slate-200 hover:border-orange-200 transition-colors whitespace-nowrap flex items-center gap-1"
+                    >
+                      <RotateCcw size={10} />
+                      체크 초기화
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
-            {/* 3. BOTTOM PANEL: Dynamic 4~6 Timing Slots (Bottom-Up Sync) */}
+            {/* 3. BOTTOM PANEL: Dynamic 4~6 Timing Slots (Bottom-Up Sync + Inline 1-Line Guides) */}
             <div className="p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Clock size={14} className="text-orange-500" />
-                  타이밍별 세부 배분 ({slots.length}슬롯 · 개별 수정 시 합계 & EA 자동 반영)
+                  <Clock size={14} className="text-orange-500 shrink-0" />
+                  타이밍별 세부 배분 ({slots.length}슬롯 · 섭취 완료 체크 & 개별 수정 가능)
                 </span>
               </div>
 
@@ -515,17 +610,17 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-500 bg-slate-50/70">
-                      <th className="py-2.5 px-3 rounded-tl-xl">시간 / 타이밍</th>
-                      <th className="py-2.5 px-2 text-center text-indigo-700">
+                      <th className="py-2.5 px-3 rounded-tl-xl">시간 / 타이밍 · 추천 구성</th>
+                      <th className="py-2.5 px-2 text-center text-indigo-700 whitespace-nowrap">
                         탄수화물 (g)
                       </th>
-                      <th className="py-2.5 px-2 text-center text-orange-700">
+                      <th className="py-2.5 px-2 text-center text-orange-700 whitespace-nowrap">
                         단백질 (g)
                       </th>
-                      <th className="py-2.5 px-2 text-center text-emerald-700">
+                      <th className="py-2.5 px-2 text-center text-emerald-700 whitespace-nowrap">
                         지방 (g)
                       </th>
-                      <th className="py-2.5 px-3 text-right rounded-tr-xl">
+                      <th className="py-2.5 px-3 text-right rounded-tr-xl whitespace-nowrap">
                         슬롯 열량
                       </th>
                     </tr>
@@ -541,26 +636,72 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                         totalKcal > 0
                           ? Math.round((slotKcal / totalKcal) * 100)
                           : 0;
+                      const isDone = completedSet.has(slot.id);
 
                       return (
                         <tr
                           key={slot.id}
-                          className="hover:bg-slate-50/60 transition-colors"
+                          className={`transition-colors ${
+                            isDone
+                              ? 'bg-emerald-50/40 text-slate-400'
+                              : 'hover:bg-slate-50/60'
+                          }`}
                         >
                           <td className="py-3 px-3 align-middle">
-                            <div className="flex items-center gap-2">
-                              <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-mono text-[11px] font-bold shrink-0">
-                                {slot.time}
-                              </span>
-                              <span className="font-bold text-slate-900">
-                                {slot.name}
-                              </span>
+                            <div className="flex items-start gap-2.5">
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={isDone}
+                                aria-label={`${slot.name} 섭취 완료 체크`}
+                                onClick={() => onToggleSlotComplete(slot.id)}
+                                className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
+                                  isDone
+                                    ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
+                                    : 'bg-white border-slate-300 hover:border-indigo-400 text-transparent'
+                                }`}
+                              >
+                                <Check size={12} strokeWidth={3} />
+                              </button>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold shrink-0 whitespace-nowrap ${
+                                      isDone
+                                        ? 'bg-emerald-100/80 text-emerald-700 line-through'
+                                        : 'bg-indigo-50 text-indigo-700'
+                                    }`}
+                                  >
+                                    {slot.time}
+                                  </span>
+                                  <span
+                                    className={`font-bold ${
+                                      isDone
+                                        ? 'text-slate-400 line-through'
+                                        : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {slot.name}
+                                  </span>
+                                </div>
+                                <p
+                                  className={`text-[11px] mt-1 leading-snug ${
+                                    isDone ? 'text-slate-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {slot.guide}
+                                </p>
+                              </div>
                             </div>
                           </td>
 
                           {/* Carbs Control */}
                           <td className="py-3 px-2 align-middle">
-                            <div className="flex items-center justify-center gap-1">
+                            <div
+                              className={`flex items-center justify-center gap-1 ${
+                                isDone ? 'opacity-60' : ''
+                              }`}
+                            >
                               <button
                                 type="button"
                                 onClick={() =>
@@ -593,7 +734,11 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                           {/* Protein Control */}
                           <td className="py-3 px-2 align-middle">
-                            <div className="flex items-center justify-center gap-1">
+                            <div
+                              className={`flex items-center justify-center gap-1 ${
+                                isDone ? 'opacity-60' : ''
+                              }`}
+                            >
                               <button
                                 type="button"
                                 onClick={() =>
@@ -628,7 +773,11 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                           {/* Fat Control */}
                           <td className="py-3 px-2 align-middle">
-                            <div className="flex items-center justify-center gap-1">
+                            <div
+                              className={`flex items-center justify-center gap-1 ${
+                                isDone ? 'opacity-60' : ''
+                              }`}
+                            >
                               <button
                                 type="button"
                                 onClick={() => onSlotStep(slot.id, 'fat', -2)}
@@ -659,7 +808,13 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                           {/* Slot Calories */}
                           <td className="py-3 px-3 align-middle text-right whitespace-nowrap">
-                            <div className="font-mono font-black text-slate-900 text-sm">
+                            <div
+                              className={`font-mono font-black text-sm ${
+                                isDone
+                                  ? 'text-slate-400 line-through'
+                                  : 'text-slate-900'
+                              }`}
+                            >
                               {slotKcal.toLocaleString()}{' '}
                               <span className="text-[10px] font-bold text-slate-400">
                                 kcal
@@ -675,17 +830,19 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-slate-100 bg-slate-50/80 text-xs font-extrabold text-slate-800">
-                      <td className="py-2.5 px-3 rounded-bl-xl">하루 합계</td>
-                      <td className="py-2.5 px-2 text-center font-mono text-indigo-700">
+                      <td className="py-2.5 px-3 rounded-bl-xl whitespace-nowrap">
+                        하루 합계
+                      </td>
+                      <td className="py-2.5 px-2 text-center font-mono text-indigo-700 whitespace-nowrap">
                         {totalCarbs}g
                       </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-orange-700">
+                      <td className="py-2.5 px-2 text-center font-mono text-orange-700 whitespace-nowrap">
                         {totalProtein}g
                       </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-emerald-700">
+                      <td className="py-2.5 px-2 text-center font-mono text-emerald-700 whitespace-nowrap">
                         {totalFat}g
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-900 rounded-br-xl">
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-900 rounded-br-xl whitespace-nowrap">
                         {totalKcal.toLocaleString()} kcal
                       </td>
                     </tr>
@@ -701,24 +858,72 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                     totalKcal > 0
                       ? Math.round((slotKcal / totalKcal) * 100)
                       : 0;
+                  const isDone = completedSet.has(slot.id);
 
                   return (
                     <div
                       key={slot.id}
-                      className="bg-slate-50/70 rounded-xl p-3 border border-slate-100 space-y-2.5"
+                      className={`rounded-xl p-3 border space-y-2 transition-colors ${
+                        isDone
+                          ? 'bg-emerald-50/50 border-emerald-200/80'
+                          : 'bg-slate-50/70 border-slate-100'
+                      }`}
                     >
-                      {/* Slot Card Header */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-700 font-mono text-[10px] font-bold shrink-0">
-                            {slot.time}
-                          </span>
-                          <span className="text-xs font-extrabold text-slate-900 truncate">
-                            {slot.name}
-                          </span>
+                      {/* Slot Card Header with Checkbox */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={isDone}
+                            aria-label={`${slot.name} 섭취 완료 체크`}
+                            onClick={() => onToggleSlotComplete(slot.id)}
+                            className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
+                              isDone
+                                ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
+                                : 'bg-white border-slate-300 active:border-indigo-500 text-transparent'
+                            }`}
+                          >
+                            <Check size={12} strokeWidth={3} />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 whitespace-nowrap ${
+                                  isDone
+                                    ? 'bg-emerald-100 text-emerald-700 line-through'
+                                    : 'bg-indigo-100 text-indigo-700'
+                                }`}
+                              >
+                                {slot.time}
+                              </span>
+                              <span
+                                className={`text-xs font-extrabold ${
+                                  isDone
+                                    ? 'text-slate-400 line-through'
+                                    : 'text-slate-900'
+                                }`}
+                              >
+                                {slot.name}
+                              </span>
+                            </div>
+                            <p
+                              className={`text-[11px] mt-1 leading-snug ${
+                                isDone ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {slot.guide}
+                            </p>
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-xs font-black font-mono text-slate-900">
+                        <div className="text-right shrink-0 whitespace-nowrap">
+                          <span
+                            className={`text-xs font-black font-mono ${
+                              isDone
+                                ? 'text-slate-400 line-through'
+                                : 'text-slate-900'
+                            }`}
+                          >
                             {slotKcal.toLocaleString()}
                           </span>
                           <span className="text-[10px] font-bold text-slate-400 ml-0.5">
@@ -728,10 +933,14 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
                       </div>
 
                       {/* 3 Macro Stepper Inputs */}
-                      <div className="grid grid-cols-3 gap-2">
+                      <div
+                        className={`grid grid-cols-3 gap-2 ${
+                          isDone ? 'opacity-65' : ''
+                        }`}
+                      >
                         {/* Carbs */}
                         <div className="bg-white rounded-lg p-1.5 border border-indigo-100/80 space-y-1">
-                          <div className="text-[10px] font-bold text-indigo-700 text-center">
+                          <div className="text-[10px] font-bold text-indigo-700 text-center whitespace-nowrap">
                             탄수화물(g)
                           </div>
                           <div className="flex items-center justify-between gap-0.5">
@@ -765,7 +974,7 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                         {/* Protein */}
                         <div className="bg-white rounded-lg p-1.5 border border-orange-100/80 space-y-1">
-                          <div className="text-[10px] font-bold text-orange-700 text-center">
+                          <div className="text-[10px] font-bold text-orange-700 text-center whitespace-nowrap">
                             단백질(g)
                           </div>
                           <div className="flex items-center justify-between gap-0.5">
@@ -799,7 +1008,7 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                         {/* Fat */}
                         <div className="bg-white rounded-lg p-1.5 border border-emerald-100/80 space-y-1">
-                          <div className="text-[10px] font-bold text-emerald-700 text-center">
+                          <div className="text-[10px] font-bold text-emerald-700 text-center whitespace-nowrap">
                             지방(g)
                           </div>
                           <div className="flex items-center justify-between gap-0.5">
@@ -837,62 +1046,21 @@ export const DailyMealPlanner: React.FC<DailyMealPlannerProps> = ({
 
                 {/* Mobile Daily Totals Bar */}
                 <div className="bg-slate-100/80 rounded-xl p-3 border border-slate-200/70 flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
-                  <span>하루 합계</span>
+                  <span className="whitespace-nowrap">하루 합계</span>
                   <div className="flex items-center gap-2 font-mono text-[11px] flex-wrap justify-end">
-                    <span className="text-indigo-700">탄 {totalCarbs}g</span>
-                    <span className="text-orange-700">단 {totalProtein}g</span>
-                    <span className="text-emerald-700">지 {totalFat}g</span>
-                    <span className="text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                    <span className="text-indigo-700 whitespace-nowrap">
+                      탄 {totalCarbs}g
+                    </span>
+                    <span className="text-orange-700 whitespace-nowrap">
+                      단 {totalProtein}g
+                    </span>
+                    <span className="text-emerald-700 whitespace-nowrap">
+                      지 {totalFat}g
+                    </span>
+                    <span className="text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200 whitespace-nowrap">
                       {totalKcal.toLocaleString()} kcal
                     </span>
                   </div>
-                </div>
-              </div>
-
-              {/* Dedicated Meal Examples Section below Daily Totals */}
-              <div className="pt-2">
-                <div className="bg-slate-50/80 rounded-xl border border-slate-100 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowGuides((prev) => !prev)}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/60 transition-colors"
-                  >
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <Utensils size={13} className="text-indigo-600" />
-                      타이밍별 식단 예시 ({currentPreset.shortLabel})
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                      {showGuides ? '접기' : '보기'}
-                      {showGuides ? (
-                        <ChevronUp size={13} />
-                      ) : (
-                        <ChevronDown size={13} />
-                      )}
-                    </span>
-                  </button>
-
-                  {showGuides && (
-                    <div className="px-3.5 pb-3.5 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-100">
-                      {slots.map((slot) => (
-                        <div
-                          key={slot.id}
-                          className="bg-white rounded-lg p-2.5 border border-slate-100 shadow-2xs space-y-1"
-                        >
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[10px] font-bold shrink-0">
-                              {slot.time}
-                            </span>
-                            <span className="text-xs font-bold text-slate-800">
-                              {slot.name}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-600 leading-relaxed break-keep">
-                            {slot.guide}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
