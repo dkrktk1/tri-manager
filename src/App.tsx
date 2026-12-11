@@ -33,7 +33,8 @@ import {
   Sun,
   Moon,
   Settings,
-  ArrowRight
+  ArrowRight,
+  Download
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DailyTraining, BodyMetrics, SportType } from './types';
@@ -42,6 +43,8 @@ import { PaceConversionCards } from './components/PaceConversionCards';
 import { RocketFuelCalculator } from './components/RocketFuelCalculator';
 import { NutritionPlannerSection } from './components/NutritionPlannerSection';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { SchedulePresetId, getPresetById } from './utils/nutritionCalculator';
 
 type TimeRecord = { h: number; m: number; s: number };
@@ -687,6 +690,7 @@ export default function App() {
   const [isEditingMetrics, setIsEditingMetrics] = useState(false);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const pwaInstall = usePWAInstall();
   const [pendingPresetId, setPendingPresetId] = useState<SchedulePresetId | null>(null);
   const [pendingDiyWaterVolume, setPendingDiyWaterVolume] = useState<number | null>(null);
   const [expandedDays, setExpandedDays] = useState<string[]>(() => {
@@ -928,6 +932,22 @@ export default function App() {
                   <div className="flex items-center gap-1"><Heart size={13} className="text-rose-600"/> <span className="font-bold">{metrics.maxHr}</span><span className="text-[10px] text-slate-400">bpm</span></div>
                 </div>
               </div>
+
+              {/* Conditional PWA Install Button (only when beforeinstallprompt is available & not installed) */}
+              {pwaInstall.isInstallable && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void pwaInstall.install();
+                  }}
+                  aria-label="앱 설치하기"
+                  title="앱으로 설치하기"
+                  className="px-2.5 py-2 sm:px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-colors flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+                >
+                  <Download size={15} className="shrink-0" />
+                  <span>앱 설치하기</span>
+                </button>
+              )}
 
               {/* JSON Backup & Restore Settings Button */}
               <button
@@ -2203,7 +2223,11 @@ export default function App() {
       <BackupRestoreModal
         isOpen={isBackupModalOpen}
         onClose={() => setIsBackupModalOpen(false)}
+        pwaInstall={pwaInstall}
       />
+
+      {/* Offline Status Indicator (only visible when offline) */}
+      <OfflineIndicator />
     </div>
   );
 }

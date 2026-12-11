@@ -7,16 +7,21 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
+  Smartphone,
+  Share,
 } from 'lucide-react';
+import type { PWAInstallState } from '../hooks/usePWAInstall';
 
 interface BackupRestoreModalProps {
   isOpen: boolean;
   onClose: () => void;
+  pwaInstall?: PWAInstallState;
 }
 
 export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   isOpen,
   onClose,
+  pwaInstall,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<{
@@ -164,6 +169,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     }
   })();
 
+  const showInstallAction = !!pwaInstall && pwaInstall.isInstallable;
+  const showIOSGuide =
+    !!pwaInstall && !pwaInstall.isInstalled && !pwaInstall.isInstallable && pwaInstall.isIOS;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
@@ -262,6 +271,53 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             onChange={handleImportFile}
             className="hidden"
           />
+
+          {/* Conditional PWA Install Section */}
+          {showInstallAction && (
+            <div className="pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={async () => {
+                  const accepted = await pwaInstall.install();
+                  if (accepted) {
+                    setStatus({
+                      type: 'success',
+                      message: '앱 설치가 시작되었습니다.',
+                    });
+                  }
+                }}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Smartphone size={18} className="shrink-0" />
+                  <div>
+                    <div className="text-xs font-extrabold whitespace-nowrap">
+                      앱 설치하기
+                    </div>
+                    <div className="text-[10px] text-indigo-100">
+                      주소창 없이 독립된 앱으로 빠르게 실행
+                    </div>
+                  </div>
+                </div>
+                <Download size={16} className="shrink-0" />
+              </button>
+            </div>
+          )}
+
+          {showIOSGuide && (
+            <div className="pt-2 border-t border-slate-100">
+              <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-3.5 text-[11px] text-slate-700 space-y-1">
+                <div className="font-extrabold text-indigo-900 flex items-center gap-1.5">
+                  <Share size={13} className="text-indigo-600 shrink-0" />
+                  iPhone / iPad 홈 화면에 앱 설치하기
+                </div>
+                <p className="leading-relaxed">
+                  Safari 하단의 <strong>공유</strong> 버튼을 누른 뒤{' '}
+                  <strong>홈 화면에 추가</strong>를 선택하면 독립 앱으로 실행됩니다.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Status Banner */}
           {status && (

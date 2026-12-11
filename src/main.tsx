@@ -1,8 +1,21 @@
 import React from 'react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+// Register Service Worker for PWA installability and automatic cache updates
+try {
+  registerSW({
+    immediate: true,
+    onRegisterError(error) {
+      console.warn('Service worker registration skipped:', error);
+    },
+  });
+} catch {
+  // Ignore in environments where service workers are unavailable
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
